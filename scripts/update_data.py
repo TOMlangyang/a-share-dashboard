@@ -182,7 +182,7 @@ def run():
     now = datetime.now(TZ)
     # 首次安装和盘前部署也应该显示最近一个已收盘交易日，不使用演示样本。
     # 显式 TRADE_DATE 可用于历史回补，但禁止使用未来或未收盘的数据。
-    cutoff = now.date() if now.time() >= time(16,0) else now.date() - timedelta(days=1)
+    cutoff = now.date() if now.time() >= time(15,5) else now.date() - timedelta(days=1)
     if os.environ.get('TRADE_DATE'):
         day = date.fromisoformat(os.environ['TRADE_DATE'])
         if day > cutoff:
@@ -201,15 +201,22 @@ def run():
             raise RuntimeError('交易日历无有效的已收盘交易日')
         day = max(tradable_dates)
     LOG.info('最新可发布收盘交易日为 %s；当前北京时间 %s', day, now.isoformat(timespec='seconds'))
-    # 已保存的同日快照不必重新拉取；每日16点之后仍会运行一次正式更新。
+    previous = None
+    if not os.environ.get('TRADE_DATE'):
+        previous = max((d for d in tradable_dates if d < day), default=None)
+    from concurrent.futures import ThreadPoolExecutor
     stamp = day.strftime('%Y%m%d')
     # 主要来源全部成功后才入库，杜绝只抓到一部分就发布。
-    up_df = validate_pool(ak.stock_zt_pool_em(date=stamp),'涨停池')
-    down_df = ak.stock_zt_pool_dtgc_em(date=stamp)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        up_job = pool.submit(ak.stock_zt_pool_em, date=stamp)
+        down_job = pool.submit(ak.stock_zt_pool_dtgc_em, date=stamp)
+        broken_job = pool.submit(ak.stock_zt_pool_zbgc_em, date=stamp)
+        up_df = validate_pool(up_job.result(),'涨停池')
+        down_df = down_job.result()
     if down_df is None or not {'代码','名称'}.issubset(set(down_df.columns)):
         raise RuntimeError('跌停池不可用或字段变化：不发布')
     try:
-        broken_df = ak.stock_zt_pool_zbgc_em(date=stamp)
+        broken_df = broken_job.result()
         if broken_df is None or not {'代码','名称'}.issubset(set(broken_df.columns)):
             broken_df = None
     except Exception as exc:
@@ -220,7 +227,9 @@ def run():
     broken = normalize(broken_df,'broken') if broken_df is not None else []
     if not ups:
         raise RuntimeError('过滤后涨停池为空，可能是接口故障：不覆盖既有数据')
-    enrich_reasons(ups, day)
+    final_refresh = day < now.date() or now.time() >= time(15,40)
+    if final_refresh:
+        enrich_reasons(ups, day)
     ups.sort(key=lambda x:(-x['streak'],x['first_time'] or '99:99', x['code']))
     downs.sort(key=lambda x:(-x['streak'],x['pct'],x['code']))
     industries = Counter(x['sector'] for x in ups)
@@ -240,6 +249,17 @@ def run():
         'summary':summary,'sectors':[{'name':k,'count':v} for k,v in industries.most_common()],
         'stocks':{'up':ups,'down':downs,'broken':broken},
     }
+    payload['final_refresh'] = final_refresh
+    if previous:
+        prev_path = DATA/'history'/f'{previous}.json'
+        if prev_path.exists():
+            prev = json.loads(prev_path.read_text(encoding='utf-8'))
+            if prev.get('date') == str(previous) and prev.get('status') == 'verified':
+                first = {x['code'] for x in prev['stocks']['up'] if x['streak']==1}
+                summary['prev_first'] = len(first)
+                summary['promoted'] = sum(x['code'] in first and x['streak']==2 for x in ups)
+                summary['prev_up'] = prev['summary']['up']
+                summary['prev_down'] = prev['summary']['down']
     # 先保存快照，再生成可选择的历史索引。
     atomic_json(DATA/'history'/f'{day.isoformat()}.json',payload)
     # 历史补录不得覆盖较新的主页面快照。
@@ -264,3 +284,4 @@ if __name__ == '__main__':
     except Exception as exc:
         logging.exception('更新失败，保留前次快照：%s',exc)
         sys.exit(1)
+
