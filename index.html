@@ -157,6 +157,18 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
 .kpi{min-height:0;height:auto}.kpi .value{margin-bottom:0}
 @media(max-width:950px){#brief{grid-template-columns:1fr;gap:10px}}
 @media(max-width:560px){.kpis,.ladder{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{padding:14px}.top-controls>*{min-width:0;max-width:100%}.top-controls{flex-wrap:wrap}.notice{flex-wrap:wrap}.metrics strong{font-size:19px}}
+
+.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:8px}
+.filters .select{width:100%;min-width:0;text-overflow:ellipsis}
+#historyDate{font-size:16px;color:var(--txt);min-height:42px}
+#spanNote{font-size:12px;color:#746862;padding:0 16px 10px}
+.stock-code.spans{white-space:normal;max-width:168px;min-width:82px;color:#936343;line-height:1.5}
+@media(max-width:560px){
+.top-controls{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px}
+.top-controls>*{width:100%;min-width:0;justify-content:center}
+.filters .select{font-size:14px;padding:8px;min-height:42px}
+.tabs{width:100%;display:flex;padding:3px;gap:1px}.tabs .tab{flex:1;padding:9px 2px;font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -173,7 +185,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
     <div class="side-bottom"><div class="scope-note"><strong><span class="dot"></span>仅沪深主板普通A股</strong></div></div>
   </aside>
   <main>
-    <header class="topbar" id="overview"><div><h1 class="main-title">沪深主板涨跌停</h1></div><div class="top-controls"><select class="date-select" id="dateSelect" aria-label="历史交易日"><option value="latest">最近交易日</option></select><input type="date" id="historyDate" aria-label="查询已归档日期" title="按年月日查询历史数据"><button class="btn" id="historyLookup">查找历史</button><button class="btn" id="exportBtn">⇩ 导出表格</button><button class="btn main" id="refreshBtn">↻ 刷新数据</button></div></header>
+    <header class="topbar" id="overview"><div><h1 class="main-title">沪深主板涨跌停</h1></div><div class="top-controls"><input type="date" id="historyDate" aria-label="查询已归档日期" title="按年月日查询历史数据"><button class="btn" id="historyLookup">查找历史</button><button class="btn" id="exportBtn">⇩ 导出表格</button><button class="btn main" id="refreshBtn">↻ 刷新数据</button></div></header>
     <div id="notice" class="notice demo"><span>◉</span><span id="noticeText">正在读取数据……</span><span id="dataTime" class="meta-right"></span></div>
     <section class="kpis">
       <div class="kpi"><div class="head">收盘涨停<b style="color:var(--red)">↗</b></div><div class="value red" id="upCount">—</div></div>
@@ -187,7 +199,8 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
       <div class="panel"><div class="panel-h"><div><div class="panel-title">细分板块涨停热度</div></div><span style="font-size:11px;color:#7d95b5">前七行业</span></div><div id="sectorChart" class="sect-list"><div class="empty-small">等待数据</div></div></div>
     </section>
     <section class="list-panel" id="listPanel">
-      <div class="list-head"><div class="tabs"><button class="tab active" data-tab="up">涨停池 <em id="tabUp"></em></button><button class="tab" data-tab="down">跌停池 <em id="tabDown"></em></button><button class="tab" data-tab="broken">炸板池 <em id="tabBroken"></em></button></div><div class="filters"><div class="search-wrap"><span>⌕</span><input id="search" placeholder="搜索代码、股票、涨停逻辑" aria-label="搜索股票"/></div><select class="select" id="stage"><option value="all">全部板型</option><option value="first">首板</option><option value="2">2连板</option><option value="3">3板及以上</option><option value="nm">N天M板</option></select><select class="select" id="sector"><option value="all">全部细分板块</option></select></div></div>
+      <div class="list-head"><div class="tabs"><button class="tab active" data-tab="up">涨停池 <em id="tabUp"></em></button><button class="tab" data-tab="down">跌停池 <em id="tabDown"></em></button><button class="tab" data-tab="broken">炸板池 <em id="tabBroken"></em></button></div><div class="filters"><select class="select" id="stage" aria-label="板型筛选"><option value="all">全部板型</option><option value="first">首板</option><option value="2">2连板</option><option value="3">3板及以上</option><option value="nm">N天M板</option></select><select class="select" id="sector" aria-label="细分板块"><option value="all">全部细分板块</option></select></div></div>
+      <div id="spanNote" hidden></div>
       <div class="table-scroll"><table><thead><tr><th>股票名称 / 代码</th><th>收盘价（元）</th><th>涨跌幅</th><th>板数结构</th><th>所属细分板块</th><th>首次封板</th><th>涨跌停原因 / 题材</th><th>核实情况</th><th>详情</th></tr></thead><tbody id="tbody"><tr><td colspan="9" style="text-align:center;color:#8b9fbd;padding:35px">正在读取数据……</td></tr></tbody></table></div>
       <div class="footer-list"><span id="rowSummary">—</span><div class="pager"><button id="prev">上一页</button><span id="pageDisplay">1 / 1</span><button id="next">下一页</button></div></div>
     </section>
@@ -209,7 +222,7 @@ function renderKPIs(){let s=DATA.summary||{};setContent('upCount',fmtNum(s.up));
 function renderNotice(){
  const ok=DATA.status==='verified',today=beijingToday(),d=DATA.date;
  $('notice').className='notice'+(ok?'':' demo');
- setContent('noticeText',ok?d+' · '+(d===today?'今日收盘':$('dateSelect').value==='latest'?'最近收盘':'历史复盘'):'等待有效行情');
+ setContent('noticeText',ok?d+' · '+(d===today?'今日收盘':selectedArchive==='latest'?'最近收盘':'历史复盘'):'等待有效行情');
  setContent('dataTime',ok?'更新 '+(DATA.updated_at||'').slice(5,16).replace('T',' '):'');
  setContent('sources','东方财富行情池 · 按代码和名称筛选，未逐笔核验封单及交易资格。策略由收盘数据生成，仅供观察。');
 }
@@ -246,42 +259,94 @@ function review(){
 }
 $('brief').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
- $('search').value=STATE.query='';jump(b.dataset.pool);
+ jump(b.dataset.pool);
  $('sector').value=STATE.sector=b.dataset.sector;renderTable()
 });
 function renderSectors(){let arr=(DATA.sectors||[]).filter(x=>x.name&&x.count>0).slice(0,7),max=Math.max(...arr.map(x=>x.count),1);$('sectorChart').innerHTML=arr.length?arr.map(x=>`<div class="sect-row"><span class="name" title="${esc(x.name)}">${esc(x.name)}</span><div class="barbg"><div class="bar" style="width:${(100*x.count/max).toFixed(1)}%"></div></div><span class="sec-count">${x.count}</span></div>`).join(''):'<div class="empty-small">暂无行业归属数据</div>'}
 function renderTrend(){let trend=HISTORY.filter(x=>x.date<=DATA.date).slice(0,14).reverse().filter(x=>Number.isFinite(x.up)&&Number.isFinite(x.down));if(trend.length<2){$('trendArea').innerHTML='<div class="empty-small">连续积累两天交易记录后，展示真实市场趋势</div>';return}let max=Math.max(...trend.flatMap(x=>[x.up,x.down]),5)*1.12,w=650,h=168,pad=12,dx=(w-2*pad)/(trend.length-1);let points=key=>trend.map((d,i)=>`${(pad+i*dx).toFixed(2)},${(h-13-d[key]/max*(h-27)).toFixed(2)}`).join(' ');let v=`<svg class="trend" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="涨停与跌停家数趋势">`;for(let i=1;i<=4;i++){let y=13+(h-27)*i/4;v+=`<line x1="${pad}" y1="${y}" x2="${w-pad}" y2="${y}" stroke="#2c3b52" stroke-dasharray="3 6"/>`}v+=`<polyline fill="none" stroke="#ff657b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${points('up')}"/><polyline fill="none" stroke="#20bea4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${points('down')}"/>`;for(let i=0;i<trend.length;i++){let x=pad+i*dx;v+=`<circle cx="${x}" cy="${h-13-trend[i].up/max*(h-27)}" r="3" fill="#ff657b"><title>${esc(trend[i].date)} 涨停 ${trend[i].up}</title></circle>`}v+='</svg>';let dates=`<div class="trend-labels"><span>${esc(trend[0].date.slice(5))}</span><span>${esc(trend[Math.floor((trend.length-1)/2)].date.slice(5))}</span><span>${esc(trend.at(-1).date.slice(5))}</span></div>`;$('trendArea').innerHTML=v+dates}
 function sectorOptions(){let current=STATE.sector;let set=[...new Set((DATA.stocks?.[STATE.tab]||[]).map(x=>x.sector||x.industry||'行业待核实'))].sort((a,b)=>a.localeCompare(b,'zh-CN'));$('sector').innerHTML='<option value="all">全部细分板块</option>'+set.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');STATE.sector=set.includes(current)?current:'all';$('sector').value=STATE.sector;$('stage').disabled=STATE.tab!=='up';}
 function boardText(x){if(x.kind==='broken')return '炸板';if(x.kind==='down')return (x.streak>1?x.streak+'连跌停':'跌停');if(x.streak>=2)return x.streak+'连板';return '首板'}
-function nmText(x){if(!x.n_days||!x.m_boards)return '';if(x.n_days===x.m_boards)return '';return x.n_days+'天'+x.m_boards+'板'}
-function visibleRows(){let arr=DATA.stocks?.[STATE.tab]||[];let q=STATE.query.toLowerCase();return arr.filter(x=>{
-let matches=!q||[x.code,x.name,x.sector,x.industry,x.reason,...(x.themes||[])].some(v=>String(v||'').toLowerCase().includes(q));if(!matches)return false;if(STATE.sector!=='all'&&(x.sector||x.industry)!==STATE.sector)return false;
+let sessions=[], selectedArchive='latest', ticket=0;
+function calculateBoards(){
+ const start=sessions.indexOf(DATA.date), rows=new Map(HISTORY.map(r=>[r.date,r]));
+ const past=[];
+ if(start>=0)for(const d of sessions.slice(start+1,start+10)){
+   const r=rows.get(d);
+   if(!Array.isArray(r?.up_codes)||r.up_codes.length!==r.up)break;
+   past.push(new Set(r.up_codes))
+ }
+ const choices=new Set();
+ for(const x of DATA.stocks.up){
+   let hits=1, spans=[];
+   past.forEach((pool,i)=>{
+     if(!pool.has(x.code))return;
+     hits++;
+     if(hits<i+2)spans.push([i+2,hits])
+   });
+   x.spans=spans.map(([n,m])=>n+'天'+m+'板');
+   for(const v of x.spans)choices.add(v);
+   if(spans.length)[x.n_days,x.m_boards]=spans.at(-1);
+   else x.n_days=x.m_boards=x.streak;
+ }
+ const select=$('stage');
+ select.innerHTML='<option value="all">全部板型</option><option value="first">首板</option><option value="2">2连板</option><option value="3">3板及以上</option><option value="nm">多日多板</option>'+
+ [...choices].sort((a,b)=>parseInt(a)-parseInt(b)||a.localeCompare(b,'zh-CN',{numeric:true})).map(v=>'<option>'+v+'</option>').join('');
+ if(!['all','first','2','3','nm'].includes(STATE.stage)&&!choices.has(STATE.stage))STATE.stage='all';
+ select.value=STATE.stage;
+ $('spanNote').hidden=STATE.tab!=='up'||DATA.status!=='verified'||past.length===9;
+ setContent('spanNote',past.length?'连续归档仅 '+(past.length+1)+' 个交易日，较早记录未统计。':'缺少连续归档，暂无法回溯多日多板。');
+}
+function nmText(x){return (x.spans||[]).join(' · ')}
+function visibleRows(){let arr=DATA.stocks?.[STATE.tab]||[];return arr.filter(x=>{
+if(STATE.sector!=='all'&&(x.sector||x.industry)!==STATE.sector)return false;
 if(STATE.tab!=='up'||STATE.stage==='all')return true;
 if(STATE.stage==='first')return x.streak===1;
 if(STATE.stage==='2')return x.streak===2;
 if(STATE.stage==='3')return x.streak>=3;
-if(STATE.stage==='nm')return x.n_days>0&&x.m_boards>0&&x.n_days!==x.m_boards;
-return true;
+if(STATE.stage==='nm')return !!x.spans?.length;
+return x.spans?.includes(STATE.stage);
 })}
-function renderTable(){let rows=visibleRows(),pages=Math.max(1,Math.ceil(rows.length/STATE.pageSize));STATE.page=Math.min(STATE.page,pages);let pageRows=rows.slice((STATE.page-1)*STATE.pageSize,STATE.page*STATE.pageSize);$('tbody').innerHTML=pageRows.length?pageRows.map(x=>{let label=boardText(x),nm=nmText(x),lvl=x.reason_level==='market'?'市场归因':x.reason_level==='official'?'公告核实':'待核实';return `<tr data-code="${esc(x.code)}"><td><strong class="stock-name">${esc(x.name)}</strong><span class="stock-code">${esc(x.code)}</span></td><td class="num" style="color:#dce7f5;font-weight:650">${fmtNum(x.price)}</td><td class="num ${x.pct>=0?'pos':'neg'}">${x.pct>=0?'+':''}${fmtNum(x.pct)}%</td><td><span class="tag ${x.streak>=2&&x.kind==='up'?'hot':'soft'}">${esc(label)}</span>${nm?`<span class="stock-code">${esc(nm)}</span>`:''}</td><td>${esc(x.sector||x.industry||'—')}</td><td class="num">${esc(x.first_time||x.last_time||'—')}</td><td class="reason-cell" title="${esc(x.reason||'')}">${esc(x.reason||'尚无可核实信息')}</td><td><span class="level ${x.reason_level==='pending'?'pending':''}">${lvl}</span></td><td><button class="row-action" data-code="${esc(x.code)}">查看 ↗</button></td></tr>`}).join(''):'<tr><td colspan="9" style="text-align:center;color:#8ca2bd;padding:45px">暂无符合筛选条件的数据</td></tr>';setContent('rowSummary',`共 ${rows.length} 只 · 当前 ${pageRows.length} 只 · ${DATA.date} · ${DATA.status==='verified'?'收盘池数据':'暂无真实数据'}`);setContent('pageDisplay',`${STATE.page} / ${pages}`);$('prev').disabled=STATE.page<=1;$('next').disabled=STATE.page>=pages}
-function render(){renderKPIs();review();renderNotice();renderTrend();renderSectors();sectorOptions();renderTable()}
-function openStock(code){const x=(DATA.stocks?.[STATE.tab]||[]).find(r=>r.code===code);if(!x)return;const f=(n)=>n==null?'—':fmtNum(n),k=x.kind==='down'?'跌停':'涨停',l=x.reason_level==='market'?'第三方媒体/市场归因（非因果证明）':x.reason_level==='official'?'公告核实':'尚未核实';$('drawerContent').innerHTML=`<h2>${esc(x.name)}</h2><div class="drawer-sub">${esc(x.code)} · ${esc(x.industry||'行业待核实')}</div><div class="drawer-price ${x.pct<0?'down':''}">${f(x.price)} <span style="font-size:16px;vertical-align:middle">${x.pct>=0?'+':''}${f(x.pct)}%</span></div><div class="dgrid"><div class="ditem"><span>当前板型</span><b>${esc(boardText(x))}</b></div><div class="ditem"><span>最近 N天M板</span><b>${esc(nmText(x)|| (x.streak>=1?x.streak+'天'+x.streak+'板':'—'))}</b></div><div class="ditem"><span>首次封板时间</span><b>${esc(x.first_time||'—')}</b></div><div class="ditem"><span>最终封板时间</span><b>${esc(x.last_time||'—')}</b></div><div class="ditem"><span>封板资金</span><b>${x.seal_amount==null?'未提供':(x.seal_amount/100000000).toFixed(2)+' 亿元'}</b></div><div class="ditem"><span>换手率</span><b>${x.turnover==null?'—':f(x.turnover)+'%'}</b></div></div><div class="section-label">细分板块</div><div class="tag">${esc(x.sector||x.industry||'待核实')}</div>${(x.themes||[]).map(t=>` <span class="tag soft">${esc(t)}</span>`).join('')}<div class="section-label">${k}逻辑 / 驱动说明</div><div class="reason-box">${esc(x.reason||'暂无经独立核实的直接原因')}</div><div class="warn">核实级别：${esc(l)}。${x.reason_source?' 来源：'+esc(x.reason_source):''} 涨跌停事件与新闻同期发生不代表必然因果。</div><div class="section-label">数据时点与来源</div><div style="font-size:12px;color:#b8cce2">${esc(DATA.date)} · ${esc(DATA.source||'暂无')}</div>`;$('overlay').classList.add('open');document.body.style.overflow='hidden'}
+function renderTable(){let rows=visibleRows(),pages=Math.max(1,Math.ceil(rows.length/STATE.pageSize));STATE.page=Math.min(STATE.page,pages);let pageRows=rows.slice((STATE.page-1)*STATE.pageSize,STATE.page*STATE.pageSize);$('tbody').innerHTML=pageRows.length?pageRows.map(x=>{let label=boardText(x),nm=nmText(x),lvl=x.reason_level==='market'?'市场归因':x.reason_level==='official'?'公告核实':'待核实';return `<tr data-code="${esc(x.code)}"><td><strong class="stock-name">${esc(x.name)}</strong><span class="stock-code">${esc(x.code)}</span></td><td class="num" style="color:var(--txt);font-weight:650">${fmtNum(x.price)}</td><td class="num ${x.pct>=0?'pos':'neg'}">${x.pct>=0?'+':''}${fmtNum(x.pct)}%</td><td><span class="tag ${x.streak>=2&&x.kind==='up'?'hot':'soft'}">${esc(label)}</span>${nm?`<span class="stock-code spans">${esc(nm)}</span>`:''}</td><td>${esc(x.sector||x.industry||'—')}</td><td class="num">${esc(x.first_time||x.last_time||'—')}</td><td class="reason-cell" title="${esc(x.reason||'')}">${esc(x.reason||'尚无可核实信息')}</td><td><span class="level ${x.reason_level==='pending'?'pending':''}">${lvl}</span></td><td><button class="row-action" data-code="${esc(x.code)}">查看 ↗</button></td></tr>`}).join(''):'<tr><td colspan="9" style="text-align:center;color:#8ca2bd;padding:45px">暂无符合筛选条件的数据</td></tr>';setContent('rowSummary',`共 ${rows.length} 只 · 当前 ${pageRows.length} 只 · ${DATA.date} · ${DATA.status==='verified'?'收盘池数据':'暂无真实数据'}`);setContent('pageDisplay',`${STATE.page} / ${pages}`);$('prev').disabled=STATE.page<=1;$('next').disabled=STATE.page>=pages}
+function render(){calculateBoards();renderKPIs();review();renderNotice();renderTrend();renderSectors();sectorOptions();renderTable()}
+function openStock(code){const x=(DATA.stocks?.[STATE.tab]||[]).find(r=>r.code===code);if(!x)return;const f=(n)=>n==null?'—':fmtNum(n),k=x.kind==='down'?'跌停':'涨停',l=x.reason_level==='market'?'第三方媒体/市场归因（非因果证明）':x.reason_level==='official'?'公告核实':'尚未核实';$('drawerContent').innerHTML=`<h2>${esc(x.name)}</h2><div class="drawer-sub">${esc(x.code)} · ${esc(x.industry||'行业待核实')}</div><div class="drawer-price ${x.pct<0?'down':''}">${f(x.price)} <span style="font-size:16px;vertical-align:middle">${x.pct>=0?'+':''}${f(x.pct)}%</span></div><div class="dgrid"><div class="ditem"><span>当前板型</span><b>${esc(boardText(x))}</b></div><div class="ditem"><span>近10个交易日</span><b>${esc(nmText(x)|| (x.streak>=1?x.streak+'天'+x.streak+'板':'—'))}</b></div><div class="ditem"><span>首次封板时间</span><b>${esc(x.first_time||'—')}</b></div><div class="ditem"><span>最终封板时间</span><b>${esc(x.last_time||'—')}</b></div><div class="ditem"><span>封板资金</span><b>${x.seal_amount==null?'未提供':(x.seal_amount/100000000).toFixed(2)+' 亿元'}</b></div><div class="ditem"><span>换手率</span><b>${x.turnover==null?'—':f(x.turnover)+'%'}</b></div></div><div class="section-label">细分板块</div><div class="tag">${esc(x.sector||x.industry||'待核实')}</div>${(x.themes||[]).map(t=>` <span class="tag soft">${esc(t)}</span>`).join('')}<div class="section-label">${k}逻辑 / 驱动说明</div><div class="reason-box">${esc(x.reason||'暂无经独立核实的直接原因')}</div><div class="warn">核实级别：${esc(l)}。${x.reason_source?' 来源：'+esc(x.reason_source):''} 涨跌停事件与新闻同期发生不代表必然因果。</div><div class="section-label">数据时点与来源</div><div style="font-size:12px;color:#b8cce2">${esc(DATA.date)} · ${esc(DATA.source||'暂无')}</div>`;$('overlay').classList.add('open');document.body.style.overflow='hidden'}
 function closeDrawer(){$('overlay').classList.remove('open');document.body.style.overflow=''}
 function jump(tab){selectTab(tab);$('listPanel').scrollIntoView({behavior:'smooth'})}
-function selectTab(tab){STATE.tab=tab;STATE.stage='all';STATE.sector='all';STATE.page=1;$('stage').value='all';document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));sectorOptions();renderTable()}
+function selectTab(tab){STATE.tab=tab;calculateBoards();STATE.stage='all';STATE.sector='all';STATE.page=1;$('stage').value='all';document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));sectorOptions();renderTable()}
 function downloadCSV(){const rows=visibleRows();const cols=[['代码','code'],['名称','name'],['收盘价','price'],['涨跌幅%','pct'],['板数','streak'],['N天','n_days'],['M板','m_boards'],['所属行业','industry'],['细分题材','sector'],['首次封板','first_time'],['最终封板','last_time'],['涨跌停原因','reason'],['核实等级','reason_level'],['来源','reason_source']];let csv=[cols.map(x=>x[0]),...rows.map(r=>cols.map(x=>r[x[1]]??''))].map(c=>c.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');let blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`沪深主板_${DATA.date}_${STATE.tab}${DATA.status==='verified'?'':'_空数据'}.csv`;a.click();URL.revokeObjectURL(a.href)}
-async function loadData(force=false,archive='latest'){let file=archive==='latest'?'data/latest.json':`data/history/${encodeURIComponent(archive)}.json`;try{let res=await fetch(file+'?v='+(force?Date.now():Math.floor(Date.now()/180000)),{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);let obj=await res.json();if(obj.schema_version!==1||obj.status!=='verified'||!obj.stocks||!obj.summary)throw Error('数据格式错误或未核验');DATA=obj;STATE.page=1;render()}catch(e){if(archive==='latest'){render();console.warn('真实行情数据暂不可用:',e.message)}else{alert('读取历史快照失败，已保留当前数据：'+e.message)}}}
-async function loadHistory(){try{let r=await fetch('data/history_index.json?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;let obj=await r.json();HISTORY=obj.trend||[];let dates=(obj.dates||[]).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d));AVAILABLE_DATES=dates;let selected=$('dateSelect').value;let months={};for(const d of dates){const month=d.slice(0,7);(months[month]??=[]).push(d)}$('dateSelect').innerHTML='<option value="latest">最近交易日</option>'+Object.entries(months).map(([m,items])=>'<optgroup label="'+esc(m)+' · '+items.length+'天">'+items.map(d=>'<option value="'+esc(d)+'">'+esc(d)+'</option>').join('')+'</optgroup>').join('');$('dateSelect').value=selected;$('historyDate').max=dates[0]||'';$('historyDate').min=dates.at(-1)||'';renderTrend()}catch(e){console.info('尚无历史数据',e.message)}}
+async function loadData(force=false,archive='latest'){
+ const id=++ticket,latest=archive==='latest',date=$('historyDate');
+ if(!latest&&!/^\d{4}-\d\d-\d\d$/.test(archive)){alert('请选择日期');return}
+ try{
+   const res=await fetch((latest?'data/latest.json':'data/history/'+archive+'.json')+'?v='+Date.now(),{cache:'no-store'});
+   if(id!==ticket)return;
+   if(!res.ok)throw Error(res.status===404&&!latest?archive+' 暂无收盘数据，请选择其他已归档交易日。':'行情加载失败，请稍后重试。');
+   const obj=await res.json();
+   if(id!==ticket)return;
+   if(obj.status!=='verified'||obj.schema_version!==1||!obj.stocks?.up||!obj.summary||(!latest&&obj.date!==archive))throw Error('行情尚未就绪，请稍后重试。');
+   DATA=obj;selectedArchive=archive;date.value=obj.date;STATE.page=1;STATE.stage=STATE.sector='all';render();
+ }catch(e){
+   if(id!==ticket)return;
+   if(DATA.status==='verified')date.value=DATA.date;
+   alert(e.message);
+ }
+}
+async function loadHistory(){
+ try{
+   let r=await fetch('data/history_index.json?v='+Date.now(),{cache:'no-store'});
+   if(!r.ok)return;
+   const obj=await r.json();HISTORY=obj.trend||[];sessions=obj.sessions||[];render()
+ }catch(e){console.warn(e)}
+}
 document.querySelectorAll('.tab').forEach(x=>x.addEventListener('click',()=>selectTab(x.dataset.tab)));
 $('tbody').addEventListener('click',e=>{let tr=e.target.closest('tr[data-code]');if(tr)openStock(tr.dataset.code)});
-$('search').addEventListener('input',e=>{STATE.query=e.target.value.trim();STATE.page=1;renderTable()});
+
 $('stage').addEventListener('change',e=>{STATE.stage=e.target.value;STATE.page=1;renderTable()});
 $('sector').addEventListener('change',e=>{STATE.sector=e.target.value;STATE.page=1;renderTable()});
 $('prev').addEventListener('click',()=>{STATE.page--;renderTable()});$('next').addEventListener('click',()=>{STATE.page++;renderTable()});
 $('exportBtn').addEventListener('click',downloadCSV);
-$('refreshBtn').addEventListener('click',async()=>{const b=$('refreshBtn');b.textContent='⟳ 加载中';await loadData(true,$('dateSelect').value);b.textContent='↻ 刷新数据';await loadHistory()});
-$('historyLookup').addEventListener('click',async()=>{const d=$('historyDate').value;if(!d){alert('请先选择历史日期');return}if(!AVAILABLE_DATES.includes(d)){alert('这一天尚无成功归档的行情数据。仅已采集的交易日可以查看，历史回补失败的日期不会生成虚构数据。');return}$('dateSelect').value=d;await loadData(true,d)});
-$('dateSelect').addEventListener('change',e=>{if(e.target.value!=='latest')$('historyDate').value=e.target.value;loadData(true,e.target.value)});
+$('refreshBtn').addEventListener('click',async()=>{const b=$('refreshBtn');b.disabled=true;await Promise.all([loadData(true),loadHistory()]);b.disabled=false});
+$('historyLookup').addEventListener('click',()=>loadData(true,$('historyDate').value));
+$('historyDate').value=beijingToday();
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 render();loadData();loadHistory();
 </script>
