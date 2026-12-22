@@ -1,0 +1,186 @@
+'use strict';
+const el=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,unit='')=>x==null?'—':Number(x).toFixed(2)+unit;
+const palette=[['#dae5f1','#45648b'],['#f0dcdb','#ac525c'],['#e9e0f2','#755695'],['#d9eae3','#396e5c']];
+const captions=['横盘缩量或低换手','突破近期成交量门槛','五日量价同步走强','回调守住突破平台'];
+const params={...defaults}, storage='mainboard.quant.v1';
+let current=null,prior=null,matched=[],visible=[],tab='',order='mult',direction=-1,page=1,seq=0,events={};
+const columns={code:'股票 / 代码',signal:'信号',change:'变化',price:'收盘价',pct:'涨跌 %',pos:'位置 %',dd:'回撤 %',age:'距前高 / 日',mult:'放量倍数',q:'缩量比',turn:'均换手 %',event:'同日看板'};
+const textCols=['code','change','signal','event','age'];
+const pageSize=20;
+try{
+ const saved=JSON.parse(localStorage.getItem(storage));
+ for(const [k,[,,,lo,hi]] of Object.entries(controls)){
+   if(Number.isFinite(saved?.[k])&&saved[k]>=lo&&saved[k]<=hi)params[k]=saved[k];
+ }
+}catch{}
+el('ranges').innerHTML=Object.entries(controls).map(([k,[title,,,min,max,step]])=>
+  '<label>'+title+'<output id="o'+k+'"></output><input type="range" data-key="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>').join('');
+function update(){
+ for(const input of el('ranges').querySelectorAll('input')){
+   const k=input.dataset.key;
+   input.value=params[k];
+   el('o'+k).textContent=params[k]+' '+controls[k][1];
+ }
+ el('preset').textContent=(Object.keys(params).some(k=>params[k]!==defaults[k])?'自定义参数':'默认参数')+' · 本机保存';
+ try{localStorage.setItem(storage,JSON.stringify(params))}catch{el('preset').textContent='参数仅本次有效'}
+ recompute();
+}
+el('ranges').oninput=e=>{params[e.target.dataset.key]=Number(e.target.value);update()};
+el('reset').onclick=()=>{Object.assign(params,defaults);update()};
+
+function classify(snap){
+ return new Map((snap?.rows||[]).map(r=>{
+   const hits=evaluate(r,params);
+   return [r.code,{...r,hits,signal:Object.keys(hits).join(''),date:snap.date}];
+ }));
+}
+function recompute(){
+ const last=classify(prior),today=classify(current);
+ const before=new Set(prior?.checked),now=new Set(current?.checked);
+ matched=[];
+ for(const r of today.values()){
+   if(!r.signal)continue;
+   const prev=last.get(r.code)?.signal||'';
+   const change=!before.has(r.code)?'未比较':!prev?'新增':prev===r.signal?'延续':'转组';
+   matched.push({...r,prev,change,event:events[r.code]||''});
+ }
+ const removed=[];
+ for(const r of last.values()){
+   if(r.signal && now.has(r.code) && !today.get(r.code)?.signal)
+     removed.push({...r,change:'移出',event:''});
+ }
+ el('all').textContent='全部 '+(current?matched.length:'—');
+ el('multi').textContent='多模型 '+(current?matched.filter(x=>x.signal.length>1).length:'—');
+ el('cards').innerHTML=Object.entries(models).map(([k,label],i)=>{
+   const count=matched.filter(r=>r.signal.includes(k)).length;
+   return '<button data-tab="'+k+'" aria-pressed="'+(tab===k)+'" style="--t:'+palette[i][0]+';--c:'+palette[i][1]+'"><em>'+k+'</em><b>'+label+'</b><strong>'+(current?count:'—')+'</strong><small>'+captions[i]+'</small></button>';
+ }).join('');
+ if(el('change').value==='移出') matched=removed;
+ filter();
+}
+function filter(){
+ const mode=el('change').value,query=el('search').value.trim().toUpperCase();
+ visible=matched.filter(r=>(tab==='multi'?r.signal.length>1:r.signal.includes(tab)) &&
+   (!mode||mode===r.change) && (r.name.toUpperCase().includes(query)||r.code.includes(query)));
+ el('all').setAttribute('aria-pressed',String(!tab));
+ el('multi').setAttribute('aria-pressed',String(tab==='multi'));
+ visible.sort((a,b)=>{
+   const x=a[order],y=b[order];
+   if(x==null||y==null)return Number(x==null)-Number(y==null);
+   return direction*(typeof x==='number'?x-y:x.localeCompare(y,'zh-CN'));
+ });
+ page=1;
+ render();
+}
+function render(){
+ const total=Math.max(1,Math.ceil(visible.length/pageSize));
+ el('headers').innerHTML=Object.entries(columns).map(([k,title])=>'<th><button data-sort="'+k+'">'+title+(k===order?(direction===1?' ↑':' ↓'):'')+'</button></th>').join('');
+ el('list').innerHTML=visible.slice((page-1)*pageSize,page*pageSize).map((r,i)=>{
+   const cells=Object.keys(columns).map(k=>{
+     let val=textCols.includes(k)?esc(r[k]||'—'):fmt(r[k]);
+     if(k==='code')val='<button><b>'+esc(r.name)+'</b><small>'+esc(r.code)+'</small></button>';
+     if(k==='signal')val=[...r.signal].map(s=>'<i>'+s+'</i>').join('');
+     if(k==='change'&&r.change==='转组')val=esc(r.prev)+' → '+r.signal;
+     return '<td class="'+(k==='pct'?(r.pct>0?'up':r.pct<0?'down':''):'')+'">'+val+'</td>';
+   });
+   return '<tr data-index="'+((page-1)*pageSize+i)+'">'+cells.join('')+'</tr>';
+ }).join('');
+ el('count').textContent=current?visible.length+' 只':'';
+ el('summary').textContent=current?(el('change').value==='移出'?'移出名单按上期 '+prior?.date+' 展示':'每页 20 只 · 点击股票查看依据'):'';
+ el('page').textContent=page+' / '+total;
+ el('prev').disabled=page===1; el('next').disabled=page===total;
+ el('csv').disabled=el('txt').disabled=!visible.length;
+ el('message').hidden=!!visible.length;
+ if(current)el('message').textContent='当前条件下没有匹配的股票';
+}
+el('cards').onclick=e=>{
+ const k=e.target.closest('button')?.dataset.tab;
+ if(k){tab=tab===k?'':k;recompute()}
+};
+el('multi').onclick=()=>{tab='multi';recompute()};
+el('all').onclick=()=>{tab='';el('change').value='';el('search').value='';recompute()};
+el('change').onchange=recompute;
+el('search').oninput=filter;
+el('headers').onclick=e=>{
+ const k=e.target.dataset.sort;
+ if(k){direction=order===k?-direction:-1;order=k;filter()}
+};
+el('prev').onclick=()=>{page--;render()};
+el('next').onclick=()=>{page++;render()};
+function chart(r){
+ const hi=Math.max(...r.closes),lo=Math.min(...r.closes),peak=Math.max(...r.volumes)||1;
+ const x=i=>5+i*410/59,y=p=>14+104*(hi-p)/(hi-lo||1);
+ const points=r.closes.map((c,i)=>x(i)+','+y(c)).join(' ');
+ const bars=r.volumes.map((v,i)=>'<rect x="'+(x(i)-2)+'" y="'+(186-v*48/peak)+'" width="4" height="'+(v*48/peak)+'" fill="'+(r.closes[i]>=r.closes[i-1]?'#c57078':'#67a08c')+'"/>').join('');
+ return '<svg viewBox="0 0 420 194" role="img" aria-label="最近60个交易日收盘价与成交量"><path d="M0 14H420M0 66H420M0 118H420" stroke="#dedddd"/><polyline points="'+points+'" fill="none" stroke="#496b98" stroke-width="2.2"/>'+bars+'</svg>';
+}
+el('list').onclick=e=>{
+ const r=visible[e.target.closest('tr')?.dataset.index];if(!r)return;
+ el('name').textContent=r.name+' · '+r.code;
+ const metrics={'距年低涨幅':fmt(r.reb,'%'),'距前高':r.age+' 个交易日','昨日缩量比':fmt(r.q1),'5日放量倍数':fmt(r.five),'20日均换手':fmt(r.turn,'%'),'归母净资产':fmt(r.equity,' 亿元')};
+ el('detail').innerHTML='<p class="sub">'+esc(r.date)+' · '+esc(r.change)+' · 收盘 '+fmt(r.price)+' 元</p>'+
+ Object.entries(r.hits).map(([k,v])=>'<div class="why"><b>'+k+' '+models[k]+'</b><br>'+esc(v)+'</div>').join('')+
+ '<h3>近 60 日收盘价与成交量</h3>'+chart(r)+'<p class="sub">收盘区间 '+fmt(Math.min(...r.closes))+' — '+fmt(Math.max(...r.closes))+' 元</p><div class="metrics">'+
+ Object.entries(metrics).map(([k,v])=>'<div><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('')+'</div><p class="sub">报告期 '+esc(r.period)+' · 公告日 '+esc(r.notice)+'</p>';
+ el('drawer').showModal();
+};
+el('close').onclick=()=>el('drawer').close();
+function download(kind){
+ if(!visible.length)return;
+ const safe=v=>'"'+String(typeof v==='string'&&/^[=+@-]/.test(v)?"'"+v:v??'').replaceAll('"','""')+'"';
+ const fields={date:'数据日期',name:'名称',...columns,code:'代码',reason:'依据'};
+ const csv=[Object.values(fields),...visible.map(r=>Object.keys(fields).map(k=>k==='reason'?Object.values(r.hits).join('；'):r[k]))];
+ const payload=kind==='txt'?visible.map(r=>r.code).join('\r\n'):'\uFEFF'+csv.map(row=>row.map(safe).join(',')).join('\r\n');
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([payload],{type:'text/plain;charset=utf-8'}));
+ a.download='主板选股_'+current.date+'_'+(tab||'全部')+el('change').value+'.'+kind;
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+el('txt').onclick=()=>download('txt'); el('csv').onclick=()=>download('csv');
+
+async function get(url){
+ const res=await fetch(url,{cache:'no-store'});
+ if(!res.ok)throw Error('数据尚未发布或暂时不可用');
+ return res.json();
+}
+async function load(requested){
+ const token=++seq;
+ el('dates').disabled=true;
+ current=prior=null;events={};el('drawer').close();
+ el('status').textContent='加载中…';el('coverage').textContent='';
+ el('change').value='';el('message').textContent='正在读取快照…';recompute();
+ try{
+   const days=await get('snapshots/index.json');
+   if(!days.length||!days.every(d=>/^\d{4}-\d\d-\d\d$/.test(d)))throw Error('归档索引异常');
+   const day=days.includes(requested)?requested:days[0],last=days[days.indexOf(day)+1];
+   const read=async d=>{
+     const obj=await get('snapshots/'+d+'.json');
+     if(obj.schema!==1||obj.date!==d||!Array.isArray(obj.rows)||!Array.isArray(obj.checked))throw Error('快照未通过核验');
+     return obj;
+   };
+   const [snap,old,market]=await Promise.all([read(day),last?read(last).catch(()=>null):null,get('../history/'+day+'.json').catch(()=>get('../latest.json')).catch(()=>null)]);
+   if(token!==seq)return;
+   el('dates').replaceChildren(...days.map(d=>new Option(d,d,false,d===day)));
+   el('dates').disabled=false;
+   current=snap;prior=old;
+   if(market?.status==='verified'&&market.date===day){
+     for(const [key,title] of Object.entries({up:'涨停',down:'跌停',broken:'炸板'}))
+       for(const r of market.stocks[key]||[])events[r.code]=title;
+   }
+   el('change').disabled=!old;
+   el('status').textContent=day+' · '+snap.checked.length+' 只有效覆盖 · '+(old?'对比 '+old.date:'暂无可比快照');
+   el('coverage').textContent='主板名单 '+Object.values(snap.stats).reduce((a,b)=>a+b,0)+' 只 · 待核验 '+snap.unknown.length+' 只 · 生成于 '+snap.updated.replace('T',' ')+'。'+(day!==days[0]?' 当前为历史快照。':'');
+   recompute();
+ }catch(err){
+   if(token!==seq)return;
+   current=prior=null;recompute();
+   el('status').textContent='选股快照不可用';
+   el('message').textContent='未取得有效快照，不能判断入选数量。请在选股任务成功发布后刷新。';
+   el('dates').disabled=!el('dates').value.match(/^\d{4}-/);
+ }
+}
+el('dates').onchange=e=>load(e.target.value);
+el('refresh').onclick=()=>load();
+update();load();
