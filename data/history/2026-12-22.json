@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "verified",
   "date": "2026-12-22",
-  "updated_at": "2026-12-22T20:45:39+08:00",
+  "updated_at": "2026-12-23T06:42:55+08:00",
   "market_scope": "仅沪深主板普通A股，排除全部ST/创业板/科创板/北交所/停牌等",
   "source": "AKShare/东方财富涨跌停池；可选财联社/开盘红市场原因",
   "notes": [
@@ -132,9 +132,9 @@
         "seal_amount": 205126599.0,
         "turnover": 0.9594038128852844,
         "break_times": 0,
-        "reason": "机器人|2026年11月11日公告，公司拟以现金5.5亿元收购深圳市金旺达机电有限公司100%股权。标的公司专注于精密传动功能部件领域生产制造，核心产品包括精密直线导轨、精密滚珠丝杠、精密行星滚柱丝杠、精密减速机、KKR 钢基模组、GTHA 内嵌式铝基模组、铝基丝杠模组等，广泛应用于新能源、3C电子、显示面板、汽车制造装备、医疗等高端自动化领域。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -154,9 +154,9 @@
         "seal_amount": 90975988.0,
         "turnover": 9.022632598876953,
         "break_times": 1,
-        "reason": "海南+旅游|公司地处海南三亚，主要业务包括旅游业务、航食、铁路配餐业务、目的地业务。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -176,9 +176,9 @@
         "seal_amount": 72227030.0,
         "turnover": 1.8054531812667847,
         "break_times": 0,
-        "reason": "控股股东增持|广田集团公告称，公司控股股东特区建工集团计划自公告披露之日起6个月内，以集中竞价方式增持公司股份，增持金额不低于1.33亿元，不高于2.66亿元。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -198,9 +198,9 @@
         "seal_amount": 6736700.0,
         "turnover": 6.015704154968262,
         "break_times": 7,
-        "reason": "端侧AI+机器人|1.公司持有理鑫光学20%的股权。理鑫光学是一家光电设备及光学核心器件的研发科技公司，主要产品包括激光超短焦投影镜头、增强现实眼镜核心元器件、生物医疗设备光学模组、AR/VR镜头等。\n2.公司镜头产品在AI或机器人领域的作用主要是为其提供更加清晰、完整、高效的视觉捕捉和视觉识别。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -220,9 +220,9 @@
         "seal_amount": 284123005.0,
         "turnover": 4.6203999519348145,
         "break_times": 0,
-        "reason": "房地产|公司是一家国有控股房地产上市公司。主营业务为房地产开发与经营。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -242,9 +242,9 @@
         "seal_amount": 28597822.0,
         "turnover": 9.881789207458496,
         "break_times": 2,
-        "reason": "军工|公司是我国军、民用专网无线通信产品和整体解决方案的核心供应商，主营业务包括军用无线通信、民用无线通信及环保监测三大领域。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -264,9 +264,9 @@
         "seal_amount": 32782443.0,
         "turnover": 7.8857645988464355,
         "break_times": 1,
-        "reason": "休闲食品|公司是一家经营自主品牌的休闲食品全渠道运营商，产品覆盖坚果炒货、肉制品、豆制品、果干果蔬、糖巧果冻、糕点、进口食品等众多品类，近1400个产品。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -286,9 +286,9 @@
         "seal_amount": 31374613.0,
         "turnover": 22.25290870666504,
         "break_times": 0,
-        "reason": "农药+合成生物|1.公司是一家专注绿色环保农药和上下游一体的“三药”中间体为主业的，集科研、制造、国内外市场为支撑的全球化、全产业链的农业生命科学高新技术上市公司，建立由木薯、乙醇、吡啶碱、化工中间体、绿色农药的链式孪生共荣的产业链生态圈。\n2.公司坚持“一体两翼”战略，以大农业主业为体，以合成生物与新材料为两翼，培育第二增长曲线。在合成生物方向，公司已布局多杀菌素、BT蛋白、聚赖氨酸、双丙环虫酯等品种。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -308,9 +308,9 @@
         "seal_amount": 34158318.0,
         "turnover": 17.65807342529297,
         "break_times": 8,
-        "reason": "燃气+机器人|1.地处新疆喀什市，喀什地区供气量最大、覆盖区域最广的城市燃气综合服务商。\n2.旗下恒科鑫核心产品包括直径2-25mm的高精度滚珠丝杠、反向/标准式行星滚柱丝杠以及微型执行器模组，可广泛应用于涉及直线运动以及精密力控的相关领域。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -330,9 +330,9 @@
         "seal_amount": 90231696.0,
         "turnover": 31.925411224365234,
         "break_times": 6,
-        "reason": "农机|公司主要产品农用机械橡胶履带主要应用于水稻、玉米等作物的履带式联合收割机等多种农用机械，与履带式联合收割机细分行业前三名中的沃得农机、潍柴雷沃建立了长期业务合作关系。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -352,9 +352,9 @@
         "seal_amount": 64565261.0,
         "turnover": 26.42690658569336,
         "break_times": 1,
-        "reason": "智能驾驶|公司智能驾驶域电子产品主要是毫米波雷达，自主研发的短距高分辨雷达可以用于体征检测、侧门防撞、脚踢尾门以及自动泊车等应用场景。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -374,9 +374,9 @@
         "seal_amount": 44478767.0,
         "turnover": 1.5305289030075073,
         "break_times": 0,
-        "reason": "创新药|公司优化研发管线中创新药、仿制药、中成药的比例，建立以化学药和中成药为主要开发方向的产品结构布局。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -396,9 +396,9 @@
         "seal_amount": 61145279.0,
         "turnover": 3.636201858520508,
         "break_times": 0,
-        "reason": "机器人|公司基于新能源市场的发展，从传统动力系统领域切入到新能源动力系统，从减速器、电机、电机控制器到多合一的系统集成，目前减速器和电机控制器等产品已经量产，多合一系统也在和客户密切交流验证。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -418,9 +418,9 @@
         "seal_amount": 46312420.0,
         "turnover": 1.8606146574020386,
         "break_times": 1,
-        "reason": "机器人|2026年4月30日公司在互动平台表示，公司尚在开拓的工业机器人零部件产品为减速器中的钢轮，现处于小批交样阶段。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -440,9 +440,9 @@
         "seal_amount": 4405236.0,
         "turnover": 24.364381790161133,
         "break_times": 4,
-        "reason": "半导体硅材料|公司是专业的高品质半导体硅材料制造商，主要产品为半导体硅片及半导体硅棒，主要应用于半导体分立器件。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -462,9 +462,9 @@
         "seal_amount": 90286893.0,
         "turnover": 5.396090030670166,
         "break_times": 1,
-        "reason": "石油化工|中石油旗下上市公司，公司主要从事石化新材料、精细化工产品的开发、生产和销售。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -484,9 +484,9 @@
         "seal_amount": 41047805.0,
         "turnover": 1.1375805139541626,
         "break_times": 0,
-        "reason": "机器人|公司持续关注人形机器人领域的产品和技术动态，不断探索公司轻合金精密成型轻量化技术和内外饰智能化技术在该领域的融合应用。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -506,9 +506,9 @@
         "seal_amount": 11870962.0,
         "turnover": 2.078469753265381,
         "break_times": 1,
-        "reason": "锂电池|公司2025年11月25日在互动平台表示，公司锂电池产品已经下线，在验证过程中。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -528,9 +528,9 @@
         "seal_amount": 21721651.0,
         "turnover": 9.44333553314209,
         "break_times": 0,
-        "reason": "机器人|子公司衍数自动化主营工业机器人及智能制造解决方案。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -550,9 +550,9 @@
         "seal_amount": 39924356.0,
         "turnover": 2.912407875061035,
         "break_times": 0,
-        "reason": "休闲食品|公司主营休闲食品，已形成覆盖肉类零食、坚果炒货、糖果糕点、果干果脯、素食山珍等多个品类、1000余种的产品组合。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -572,9 +572,9 @@
         "seal_amount": 53210640.0,
         "turnover": 7.488851547241211,
         "break_times": 1,
-        "reason": "陶瓷基板|旗下珠海晶瓷电子科技有限公司经营范围包括半导体分立器件制造、半导体器件专用设备制造、特种陶瓷制品制造等，拥有“一种陶瓷基板钻孔加工方法”的专利。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -594,9 +594,9 @@
         "seal_amount": 46518493.0,
         "turnover": 7.673409461975098,
         "break_times": 3,
-        "reason": "机器人+稀土|1.公司微特电机系列产品包括直流、交流、无刷、伺服等各类电机以及减速器、驱动控制等。\n2.公司主要业务为稀土永磁材料与制品和电机系列产品，专业生产的烧结、粘结钕铁硼永磁材料，有N52、N45SH、N40UH等近十类数千规格，应用于。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -616,9 +616,9 @@
         "seal_amount": 21155225.0,
         "turnover": 5.759307384490967,
         "break_times": 1,
-        "reason": "可控核聚变|四川本地上市公司，公司参与了前期国际热核聚变实验堆（ITER）项目我国承制部分的个别部件制造工作。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -638,9 +638,9 @@
         "seal_amount": 4465580.0,
         "turnover": 10.507719993591309,
         "break_times": 3,
-        "reason": "海南+免税|1.地处海南省海口市，海南海汽投资控股旗下上市公司，海南客运龙头。\n2.购买其持有的海旅免税100%股权，海旅免税主要经营离岛免税业务及日用消费品，在离岛免税、跨境电商、岛民免税三大商业板块布局。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -660,9 +660,9 @@
         "seal_amount": 35339078.0,
         "turnover": 15.3237943649292,
         "break_times": 0,
-        "reason": "调味品|公司专注于调味品的研发、生产和销售，主要产品包括复合调味粉、天然提取物调味料、香辛料、酱类、风味清汤等五大类500多个品种。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -682,9 +682,9 @@
         "seal_amount": 30206057.0,
         "turnover": 16.436128616333008,
         "break_times": 0,
-        "reason": "化肥|公司隶属于中盐集团，是专业从事复合肥和氮肥产品研发、生产、销售和服务的化肥生产企业，为中盐集团农肥业务板块的运营主体，入选国务院国资委“双百企业”名单。公司已形成以复合肥产品为主，并向上游氮肥产业延伸的完整的研发、生产、销售和农化服务体系。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -704,9 +704,9 @@
         "seal_amount": 46589582.0,
         "turnover": 45.13349914550781,
         "break_times": 3,
-        "reason": "算力+华为概念|公司为华大基因建设生物云数据中心并提供系统开发与运维服务，包括深圳和香港的生物信息超算中心。报告期内，公司作为华为多产品钻石经销商，与华为的战略合作实现全面升级，双方在政企、华为云、技术服务、解决方案等领域的协作持续深化。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -726,9 +726,9 @@
         "seal_amount": 65199411.0,
         "turnover": 14.610616683959961,
         "break_times": 0,
-        "reason": "华为算力|公司间接参股黄河科技集团信息产业发展有限公司部分股权，其业务聚焦于国产化通用计算和AI计算的系列服务器、微型计算机及软硬一体解决方案，为政务、运营商、金融、能源及综合行业客户提供算力支撑。该公司“黄河鲲鹏项目”是与华为公司在计算机领域深度合作的重要成果。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -748,9 +748,9 @@
         "seal_amount": 3694840.0,
         "turnover": 5.349764823913574,
         "break_times": 4,
-        "reason": "调味料|公司自成立以来始终致力于复合调味料的定制、研发、生产与销售，主要面向食品加工企业和餐饮企业，为其提供复合调味料解决方案。公司主要产品包括酱汁类调味料、粉体类调味料以及少量食品添加剂三大类，千余个品种。除食品加工和餐饮类客户之外，公司还拥有“味之物语”自有品牌，在商超、电商等终端消费市场进行布局。公司拥有呷哺呷哺、味千拉面、鱼酷等一批国内优质连锁餐饮企业战略客户。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       },
       {
@@ -770,9 +770,9 @@
         "seal_amount": 24044130.0,
         "turnover": 4.749311923980713,
         "break_times": 0,
-        "reason": "锂电池|2025年3月23日公告，公司拟通过发行股份及支付现金的方式购买远宇投资等10名交易对方持有的茵地乐71%股权，对应交易价格为14.2亿元。标的公司茵地乐自创立之初就深耕锂电池粘结剂产品，是行业首家主营PAA类锂电池水性粘结剂的企业，已获得近百项国际、国内专利，在高性能锂电池粘结剂领域已实现国产替代。据GGII统计，2024年国内锂电池PAA类粘结剂市场中，标的公司的市场占有率高达49%。本次交易预计达成重大资产重组。",
-        "reason_level": "market",
-        "reason_source": "财联社/开盘红（第三方市场归因）",
+        "reason": "暂无经独立核实的直接涨跌停原因",
+        "reason_level": "pending",
+        "reason_source": "",
         "kind": "up"
       }
     ],
