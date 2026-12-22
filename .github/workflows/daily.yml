@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'data/reviews/*.json'
       - 'requirements.txt'
       - 'scripts/**'
       - '.github/workflows/daily.yml'
@@ -56,24 +57,27 @@ jobs:
           p = Path('data/latest.json')
           d = json.loads(p.read_text()) if p.exists() else {}
           done = d.get('date') == now.date().isoformat() and d.get('status') == 'verified' and d.get('summary',{}).get('broken') is not None
+          if os.getenv('GITHUB_EVENT_NAME') == 'push' and json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()).get('head_commit',{}).get('message','').startswith('review:'):
+              with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+                  print('publish_only=true',file=f)
           if os.getenv('GITHUB_EVENT_NAME') == 'schedule' and done and d.get('final_refresh'):
               with open(os.environ['GITHUB_OUTPUT'],'a') as f:
                   print('skip=true',file=f)
           PYTHON
       - name: 配置 Python
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.check.outputs.publish_only != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
       - name: 安装依赖
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.check.outputs.publish_only != 'true'
         run: pip install -r requirements.txt
       - name: 测试数据筛选逻辑
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.check.outputs.publish_only != 'true'
         run: python scripts/test_update_data.py
       - name: 安装可选涨停原因来源
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.check.outputs.publish_only != 'true'
         run: pip install levistock || echo "可选原因插件不可用，原因标记待核实"
       - name: 手工指定历史回补范围
         if: github.event_name == 'workflow_dispatch'
@@ -87,7 +91,7 @@ jobs:
         if: steps.manual_backfill.outcome == 'failure'
         run: echo "历史回补部分日期失败：已保留成功存档，未获取的日期不在网页中显示。" >> "$GITHUB_STEP_SUMMARY"
       - name: 抓取交易日涨跌停
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.check.outputs.publish_only != 'true'
         id: ingest
         continue-on-error: true
         timeout-minutes: 5
@@ -101,13 +105,14 @@ jobs:
         if: steps.ingest.outcome == 'failure'
         run: echo "行情更新失败，保留上一次成功快照；网页仍然部署，不伪造数据。" >> "$GITHUB_STEP_SUMMARY"
       - name: 提交行情快照
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.check.outputs.publish_only != 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A data
           if ! git diff --cached --quiet; then
             git commit -m "data: refresh after close"
+            git pull --rebase origin main
             git push
           fi
       - name: 配置 Pages
