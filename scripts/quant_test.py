@@ -135,6 +135,52 @@ class QuantTest(unittest.TestCase):
         self.assertFalse(signals(f))
         self.assertIn('D',signals(f,pos=35))
 
+    def test_same_day_expansion(self):
+        f=features(fixture([10.2,10.1,10.3,10.2,10.4],[32,77,32,80,54]))
+        self.assertGreater(f['five'],1.5)
+        self.assertFalse(f['rising'])
+        self.assertNotIn('C',signals(dict(f,rising=True)))
+
+    def test_boards(self):
+        from quant_info import boards
+        class Labels:
+            def fetch(self,url):
+                def row(name,level=0,precise=0,hidden=0):
+                    return dict(SECURITY_CODE='600001',BOARD_NAME=name,BOARD_LEVEL=level,
+                                BOARD_TYPE='行业' if level else None,IS_PRECISE=precise,IS_HIDE=hidden)
+                return dict(result=dict(pages=1,data=[row('医药',1),row('化学制剂Ⅲ',3),
+                    row('AI制药',0,1),row('芯片',0,1),row('综合指数'),row('隐藏',0,1,1)]))
+        self.assertEqual(boards(Labels(),['600001','600002']),
+                         {'600001':dict(industry='化学制剂',themes=['AI制药','芯片'])})
+
+    def test_score(self):
+        from quant_info import enrich
+        f=features(fixture([10.5],[70]))
+        x=f['research']
+        self.assertAlmostEqual(x['ret20'],5)
+        self.assertTrue(all(0<=x['rank'+str(n)]<=100 for n in (120,250,500,750)))
+        class Index:
+            def fetch(self,url):
+                if 'sh000300' in url:
+                    return {'data':{'sh000300':{'day':[[r[0],100,100] for r in fixture()[-100:]]}}}
+                raise OSError('no labels')
+        f['code']='600001'
+        enrich(Index(),dict(date='2025-12-31',rows=[f]),None)
+        self.assertEqual(x['excess20'],5)
+        self.assertNotIn('industry',f)
+        src="""const {evaluate,rate,grade}=require('./data/quant/model.js');
+        const assert=require('assert'),r=JSON.parse(require('fs').readFileSync(0,'utf8'));
+        const v=rate(r,evaluate(r));
+        assert.equal(v.parts.length,9);
+        assert.equal(v.parts.reduce((a,b)=>a+b.weight,0),100);
+        assert(v.score>=0&&v.score<=100);
+        assert.equal(v.grade,grade(v.score));
+        assert.deepEqual([90,89,80,70,60,59].map(grade),['S','A','A','B','C','D']);
+        assert.equal(v.score,rate({...r,industry:'test',equity:0,pe:-1},evaluate(r)).score);
+        delete r.research;
+        const old=rate(r,evaluate(r));assert(old.available<v.available&&Number.isFinite(old.score))"""
+        subprocess.run(['node','-e',src],input=json.dumps(f),text=True,check=True)
+
     def test_incremental(self):
         def quote(a,b):
             return {'data':{'sym':{'qfqday':[[i,10] for i in range(a,b)]}}}

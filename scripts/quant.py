@@ -5,6 +5,7 @@ import os
 import sys
 import hashlib
 import time
+from quant_info import research, enrich, market_context
 from quant_market import parse_equity, batch_equity, history
 from datetime import date
 from pathlib import Path
@@ -78,9 +79,8 @@ def features(bars):
                         and price>avg(c,n) and price*2>=h[-1]+l[-1]-1e-9),
                 rising=(stable(n-5) and 1.02*c[-6]<=price<=1.12*c[-6]
                         and avg(c,n)>avg(c,n-1)
-                        and sum(c[j]>c[j-1] for j in range(n-5,n))>=3
-                        and sum(v[j]>=1.2*avg(v,j) for j in range(n-5,n))>=3),
-                breaks=breaks,closes=list(c[-60:]),volumes=list(v[-60:]))
+                        and sum(c[j]>c[j-1] and v[j]>=1.2*avg(v,j) for j in range(n-5,n))>=3),
+                research=research(bars),breaks=breaks,closes=list(c[-60:]),volumes=list(v[-60:]))
 
 
 def emit(k):
@@ -259,7 +259,9 @@ def scan():
     # Recheck once after 16:31, even if an intermediate retry was delayed.
     refresh=bool(previous and clock.strftime('%H:%M')>='16:31'
                  and not previous.get('rechecked'))
-    if previous and not refresh and not previous['unknown'] and scheduled:
+    if (previous and not refresh and not previous['unknown'] and scheduled
+            and all((r.get('industry') or r.get('themes')) and 'excess60' in r.get('research',{})
+                    for r in previous['rows'])):
         print('当日已完成')
         return
     source.refresh=refresh
@@ -268,7 +270,12 @@ def scan():
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
     deadline=time.monotonic()+(40 if quick and warm else 14*60)
+    try:
+        prices=market_context(source,day)
+    except Exception:
+        prices=None  # retry after the scan
     result=collect(source,day,names,previous,deadline,refresh)
+    enrich(source,result,previous,prices)
     result['rechecked']=bool(refresh or (previous or {}).get('rechecked'))
     check_partial(result)
     try:
@@ -278,7 +285,7 @@ def scan():
             raise
         result['partial']=True
         print('数据仍不完整，仅发布已核验的部分样本')
-    if previous and not refresh and previous.get('partial')==result.get('partial') and len(previous['unknown'])<=len(result['unknown']) and set(previous['checked'])==set(result['checked']):
+    if previous and not refresh and previous.get('partial')==result.get('partial') and len(previous['unknown'])<=len(result['unknown']) and set(previous['checked'])==set(result['checked']) and previous['rows']==result['rows']:
         print('没有新增核验结果')
         return
     save(OUT/'day.json',result)

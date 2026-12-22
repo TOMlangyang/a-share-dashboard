@@ -5,9 +5,9 @@ const fmt=(x,unit='')=>x==null?'—':Number(x).toFixed(2)+unit;
 const palette=[['#dae5f1','#45648b'],['#f0dcdb','#ac525c'],['#e9e0f2','#755695'],['#d9eae3','#396e5c']];
 const captions=['横盘缩量或低换手','突破近期成交量门槛','五日量价同步走强','回调守住突破平台'];
 const params={...defaults}, storage='mainboard.quant.v1';
-let current=null,prior=null,matched=[],visible=[],tab='',order='mult',direction=-1,page=1,seq=0,events={};
-const columns={code:'股票 / 代码',signal:'信号',change:'变化',price:'收盘价',pct:'涨跌 %',pos:'位置 %',dd:'回撤 %',age:'距前高 / 日',mult:'放量倍数',q:'缩量比',turn:'均换手 %',event:'同日看板'};
-const textCols=['code','change','signal','event','age'];
+let current=null,prior=null,matched=[],visible=[],tab='',order='score',direction=-1,page=1,seq=0,events={};
+const columns={code:'股票 / 代码',score:'评分',shape:'形态',sector:'行业 / 概念',change:'变化',price:'收盘价',pct:'涨跌 %',pos:'位置 %',dd:'回撤 %',age:'距前高 / 日',mult:'放量倍数',q:'缩量比',turn:'均换手 %',event:'同日看板'};
+const textCols=['code','change','shape','sector','event','age'];
 const pageSize=20;
 try{
  const saved=JSON.parse(localStorage.getItem(storage));
@@ -33,7 +33,10 @@ el('reset').onclick=()=>{Object.assign(params,defaults);update()};
 function classify(snap){
  return new Map((snap?.rows||[]).map(r=>{
    const hits=evaluate(r,params);
-   return [r.code,{...r,hits,signal:Object.keys(hits).join(''),date:snap.date}];
+   const themes=(r.themes||[]).join('+');
+   const sector=[r.industry,themes].filter(Boolean).join(' · ')||'待核实';
+   const shape=Object.keys(hits).map(k=>models[k]).join('+');
+   return [r.code,{...r,...rate(r,hits,params),themes,sector,shape,hits,signal:Object.keys(hits).join(''),date:snap.date}];
  }));
 }
 function recompute(){
@@ -61,9 +64,9 @@ function recompute(){
  filter();
 }
 function filter(){
- const mode=el('change').value,query=el('search').value.trim().toUpperCase();
+ const mode=el('change').value,query=el('search').value.trim().toUpperCase().split(/[+＋\s]+/).filter(Boolean);
  visible=matched.filter(r=>(tab==='multi'?r.signal.length>1:r.signal.includes(tab)) &&
-   (!mode||mode===r.change) && (r.name.toUpperCase().includes(query)||r.code.includes(query)));
+   (!mode||mode===r.change) && query.every(q=>[r.name,r.code,r.sector,r.shape].some(s=>s.toUpperCase().includes(q))));
  el('all').setAttribute('aria-pressed',String(!tab));
  el('multi').setAttribute('aria-pressed',String(tab==='multi'));
  visible.sort((a,b)=>{
@@ -81,7 +84,12 @@ function render(){
    const cells=Object.keys(columns).map(k=>{
      let val=textCols.includes(k)?esc(r[k]||'—'):fmt(r[k]);
      if(k==='code')val='<button><b>'+esc(r.name)+'</b><small>'+esc(r.code)+'</small></button>';
-     if(k==='signal')val=[...r.signal].map(s=>'<i>'+s+'</i>').join('');
+     if(k==='score')val='<strong class="score">'+r.score+'</strong><span class="grade">'+r.grade+'</span>'+(r.available<100?'<small class="scaled">折算</small>':'');
+     if(k==='shape')val=[...r.signal].map(s=>'<div><i>'+s+'</i>'+models[s]+'</div>').join('');
+     if(k==='sector'){
+       const tags=r.themes?r.themes.split('+'):[];
+       val='<div class="sector" title="'+esc(r.sector)+'"><b>'+esc(r.industry||'行业待核实')+'</b><small>'+esc(tags.slice(0,2).join('+'))+(tags.length>2?' 等'+tags.length+'项':'')+'</small></div>';
+     }
      if(k==='change'&&r.change==='转组')val=esc(r.prev)+' → '+r.signal;
      return '<td class="'+(k==='pct'?(r.pct>0?'up':r.pct<0?'down':''):'')+'">'+val+'</td>';
    });
@@ -119,8 +127,17 @@ function chart(r){
 el('list').onclick=e=>{
  const r=visible[e.target.closest('tr')?.dataset.index];if(!r)return;
  el('name').textContent=r.name+' · '+r.code;
- const metrics={'距年低涨幅':fmt(r.reb,'%'),'距前高':r.age+' 个交易日','昨日缩量比':fmt(r.q1),'5日放量倍数':fmt(r.five),'20日均换手':fmt(r.turn,'%'),'归母净资产':fmt(r.equity,' 亿元')};
+ const x=r.research||{};
+ const metrics={'120 日分位':fmt(x.rank120,'%'),'250 日分位':fmt(x.rank250,'%'),'500 日分位':fmt(x.rank500,'%'),'750 日分位':fmt(x.rank750,'%'),
+ '前高前最大涨幅':fmt(x.runup,'%'),'波动率比':fmt(x.contraction),'均线离散度':fmt(x.spread,'%'),'低点抬升':fmt(x.lift,'%'),
+ '上涨日量占比':fmt(x.upShare,'%'),'60 日均线变化':fmt(x.slope,'%'),'250 日均线变化':fmt(x.longSlope,'%'),'60 日均价':fmt(x.ma60,' 元'),'20 日超额':fmt(x.excess20,' 个百分点'),'60 日超额':fmt(x.excess60,' 个百分点'),
+ '近端支撑':fmt(x.support,' 元'),'近端压力':fmt(x.resistance,' 元'),'距年低涨幅':fmt(r.reb,'%'),'距前高':r.age+' 个交易日','昨日缩量比':fmt(r.q1),'5日放量倍数':fmt(r.five),'20日均换手':fmt(r.turn,'%'),'归母净资产':fmt(r.equity,' 亿元')};
  el('detail').innerHTML='<p class="sub">'+esc(r.date)+' · '+esc(r.change)+' · 收盘 '+fmt(r.price)+' 元</p>'+
+ '<div class="why tags"><b>'+esc(r.industry||'行业待核实')+'</b><br>'+esc(r.themes||'暂无明确概念')+
+ (r.boardDate?'<small>板块采集于 '+esc(r.boardDate)+'</small>':'')+'</div>'+
+ '<div class="why"><div class="title"><h3>量价评分</h3><strong class="score">'+r.score+' 分 · '+r.grade+' 级</strong></div>'+
+ r.parts.map(t=>'<div class="part"><span>'+t.label+'</span><progress value="'+(t.value||0)+'" max="'+t.weight+'"></progress><span>'+(t.value==null?'缺项':t.value.toFixed(1)+' / '+Number(t.max.toFixed(1)))+'</span></div>').join('')+
+ '<p class="sub">'+(r.available<100?'可用满分 '+r.available+'，已折算为百分制。':'')+'评分衡量形态匹配度，未经收益回测。</p></div>'+
  Object.entries(r.hits).map(([k,v])=>'<div class="why"><b>'+k+' '+models[k]+'</b><br>'+esc(v)+'</div>').join('')+
  '<h3>近 60 日收盘价与成交量</h3>'+chart(r)+'<p class="sub">收盘区间 '+fmt(Math.min(...r.closes))+' — '+fmt(Math.max(...r.closes))+' 元</p><div class="metrics">'+
  Object.entries(metrics).map(([k,v])=>'<div><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('')+'</div><p class="sub">报告期 '+esc(r.period)+' · 公告日 '+esc(r.notice)+'</p>';
@@ -130,7 +147,7 @@ el('close').onclick=()=>el('drawer').close();
 function download(kind){
  if(!visible.length)return;
  const safe=v=>'"'+String(typeof v==='string'&&/^[=+@-]/.test(v)?"'"+v:v??'').replaceAll('"','""')+'"';
- const fields={date:'数据日期',name:'名称',...columns,code:'代码',reason:'依据'};
+ const fields={date:'数据日期',name:'名称',...columns,code:'代码',grade:'评级',available:'可用满分',industry:'细分行业',themes:'概念',boardDate:'板块采集日',signal:'模型',reason:'依据'};
  const csv=[Object.values(fields),...visible.map(r=>Object.keys(fields).map(k=>k==='reason'?Object.values(r.hits).join('；'):r[k]))];
  const payload=kind==='txt'?visible.map(r=>r.code).join('\r\n'):'\uFEFF'+csv.map(row=>row.map(safe).join(',')).join('\r\n');
  const a=document.createElement('a');

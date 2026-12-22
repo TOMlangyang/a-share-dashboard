@@ -46,6 +46,20 @@ dialog::backdrop{background:#2734464d;backdrop-filter:blur(4px)}
 svg{display:block;width:100%;margin:10px 0 16px}
 @media(max-width:850px){.cards,#ranges{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{gap:9px}.cards button{padding:12px}.cards strong{font-size:26px}.cards b{font-size:14px}.cards em{padding:4px 8px;font-size:13px}.cards small{font-size:11px}.bar{padding:12px;gap:7px}.bar input{flex:1 0 145px;width:100%}main{padding:15px 12px 28px}header{margin-top:14px}.tools{gap:6px}input,button,select,a{padding:7px 10px}td,th{padding:10px}.brand{font-size:14px}dialog{padding:18px}}
 #status.partial{font-weight:600;color:#91471a;background:#fff3de;border-radius:10px;padding:7px 10px;margin:6px 0}
+#search{width:218px}
+th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
+.score{color:#304f77;font-size:19px}.grade{margin-left:5px;font-size:12px;color:#455f80}
+.sector{width:165px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.sector small,.tags small,.scaled{display:block;font-size:12px}.tags{overflow-wrap:anywhere}
+.part{display:grid;grid-template-columns:7.5em 1fr 5.8em;align-items:center;margin:8px 0;font-size:13px}
+.part span:last-child{text-align:right}.part progress{height:9px;width:100%;accent-color:#537597}
+@media(max-width:600px){
+ #search{flex-basis:100%}th,td{padding:10px 6px}
+ td:first-child b{max-width:6em;white-space:normal}td i{display:none}
+ .sector{width:clamp(95px,30vw,145px);font-size:12px}
+ .score{font-size:17px}.grade{margin-left:3px}
+ .part{font-size:12px}.metrics b{font-size:15px}
+}
 </style>
 </head>
 <body>
@@ -60,7 +74,7 @@ svg{display:block;width:100%;margin:10px 0 16px}
 <section class="panel">
 <div class="bar"><button id="all" aria-pressed="true">全部</button><button id="multi">多模型</button>
 <select id="change" aria-label="信号变化"><option value="">全部变化</option><option>新增</option><option>延续</option><option>转组</option><option>移出</option></select>
-<span id="count" class="sub"></span><input id="search" type="search" placeholder="股票名称或代码" aria-label="股票名称或代码"></div>
+<span id="count" class="sub"></span><input id="search" type="search" placeholder="名称、代码、行业或概念" aria-label="名称、代码、行业或概念"></div>
 <div class="scroll"><table><thead><tr id="headers"></tr></thead><tbody id="list"></tbody></table></div>
 <div id="message">加载中…</div>
 <footer><span id="summary"></span><div class="tools"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></footer>
@@ -70,5 +84,5 @@ svg{display:block;width:100%;margin:10px 0 16px}
 </div>
 </main>
 <dialog id="drawer"><div class="title"><h2 id="name"></h2><button id="close" aria-label="关闭">关闭 ×</button></div><div id="detail"></div></dialog>
-<script src="model.js"></script><script src="view.js?v=2"></script>
+<script src="model.js?v=3"></script><script src="view.js?v=3"></script>
 </body></html>

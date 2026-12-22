@@ -1,0 +1,140 @@
+"""Supplemental industry / concept labels and point-in-time price statistics."""
+import math
+import statistics
+from urllib.parse import urlencode
+
+from quant_market import QUOTE, history, main_board
+
+REPORT='https://datacenter-web.eastmoney.com/api/data/v1/get?'
+FIELDS='SECURITY_CODE,BOARD_NAME,BOARD_TYPE,BOARD_LEVEL,BOARD_RANK,IS_PRECISE,IS_HIDE,BOARD_CODE'
+
+
+def boards(source,codes):
+    if not codes or len(codes)>25 or not all(main_board(k) for k in codes):
+        raise ValueError('板块代码范围异常')
+    items=','.join('"'+k+'"' for k in codes)
+    args=dict(reportName='RPT_F10_CORETHEME_BOARDTYPE',columns=FIELDS,
+              filter=f'(SECURITY_CODE in ({items}))',pageSize=500,
+              sortColumns='SECURITY_CODE,BOARD_CODE',sortTypes='1,1')
+    rows=[]
+    for page in range(1,7):
+        result=source.fetch(REPORT+urlencode(dict(args,pageNumber=page)))['result']
+        if not result or int(result['pages'])>6:
+            raise ValueError('未取得完整的板块分页')
+        rows.extend(result['data'])
+        if page>=int(result['pages']):
+            break
+    out={}
+    for k in codes:
+        relevant=[r for r in rows if r['SECURITY_CODE']==k and r.get('BOARD_NAME')
+                  and str(r.get('IS_HIDE'))!='1']
+        industries=[r for r in relevant if r.get('BOARD_TYPE')=='行业']
+        concepts=[r for r in relevant if str(r.get('IS_PRECISE'))=='1' and not r.get('BOARD_TYPE')]
+        if not industries and not concepts:
+            continue
+        inds=sorted(industries,key=lambda r:int(r.get('BOARD_LEVEL') or 0),reverse=True)
+        industry=inds[0]['BOARD_NAME'].rstrip('ⅠⅡⅢ') if inds else ''
+        themes=list(dict.fromkeys(r['BOARD_NAME'] for r in sorted(concepts,key=lambda r:int(r.get('BOARD_RANK') or 999))
+                                  if r['BOARD_NAME']!=industry))
+        out[k]={'industry':industry,'themes':themes}
+    return out
+
+
+def research(bars):
+    dates,h,l,c,v,_=zip(*bars)
+    price=c[-1]
+    ma=lambda n,lag=0: statistics.mean(c[len(c)-lag-n:len(c)-lag])
+    means=[ma(n) for n in (5,10,20,30,60)]
+    peak=len(c)-1-h[-750:][::-1].index(max(h[-750:]))
+    floor=min(l[len(c)-750:peak],default=0)
+    changes=[100*(c[i]/c[i-1]-1) for i in range(-80,0)]
+    base=statistics.pstdev(changes[:-20])
+    up=sum(v[i] for i in range(-20,0) if c[i]>c[i-1])
+    down=sum(v[i] for i in range(-20,0) if c[i]<c[i-1])
+    # Two bars on both sides of each pivot, including only confirmed turns.
+    peaks=[h[i] for i in range(len(c)-248,len(c)-2) if h[i]>price and h[i]==max(h[i-2:i+3])]
+    lows=[l[i] for i in range(len(c)-248,len(c)-2) if l[i]<price and l[i]==min(l[i-2:i+3])]
+    data=dict(runup=100*(h[peak]/floor-1) if floor>0 else None,
+              contraction=statistics.pstdev(changes[-20:])/base if base else None,
+              spread=100*(max(means)/min(means)-1),
+              lift=100*(min(l[-20:])/min(l[-40:-20])-1),
+              slope=100*(ma(60)/ma(60,20)-1),ma60=ma(60),
+              longSlope=100*(ma(250)/ma(250,60)-1) if min(c[-310:])>0 else None,
+              upShare=100*up/(up+down) if up+down else None,
+              support=max(lows,default=None),resistance=min(peaks,default=None))
+    for n in (120,250,500,750):
+        data['rank'+str(n)]=100*(sum(x<price for x in c[-n:])+.5*c[-n:].count(price))/n
+    for n in (20,60):
+        data['start'+str(n)]=dates[-n-1]
+        data['ret'+str(n)]=100*(price/c[-n-1]-1)
+    return {k:round(x,4) if isinstance(x,float) else x for k,x in data.items()}
+
+
+def market_context(source,day):
+    sym='sh000300'
+    data=history(source.fetch(QUOTE.format(sym,150)),sym)
+    prices={r[0]:float(r[2]) for r in data}
+    if (len(prices)<61 or len(prices)!=len(data) or list(prices)!=sorted(prices)
+            or data[-1][0]!=day or not all(math.isfinite(x) and x>0 for x in prices.values())):
+        raise ValueError('基准日期或价格异常')
+    return prices
+
+
+def enrich(source,result,previous,prices=None):
+    from quant_market import now
+    day=result['date']
+    rows=result['rows']
+    prior={r['code']:r for r in (previous or {}).get('rows',[])}
+    labels={}
+    for code,r in prior.items():
+        if r.get('industry') or r.get('themes'):
+            labels[code]={k:r[k] for k in ('industry','themes','boardDate')}
+    try:
+        prices=prices or market_context(source,day)
+        closes=list(prices.values())
+        trend=sum(prices[day]>=statistics.mean(closes[-n:]) for n in (20,60))
+    except Exception as exc:
+        print('沪深300暂缺',type(exc).__name__)
+        prices={}
+    for row in rows:
+        code=row['code']
+        if not row.get('research'):
+            # Upgrade already published rows only when the same close is available.
+            try:
+                _,bars=source.quote(code,day,local_only=True)
+                if (len(bars)>=750 and bars[-1][0]==day and
+                        [x[3] for x in bars[-60:]]==row['closes'] and
+                        [x[4] for x in bars[-60:]]==row['volumes']):
+                    row['research']=research(bars)
+            except Exception:
+                continue
+        x=row.get('research')
+        if x and prices:
+            x['market']=trend
+            for n in ('20','60'):
+                start=x['start'+n]
+                if start in prices:
+                    x['excess'+n]=round(x['ret'+n]-100*(prices[day]/prices[start]-1),4)
+        elif x:
+            old=prior.get(code,{}).get('research',{})
+            if all(x.get(k)==old.get(k) for k in ('start20','start60','ret20','ret60')):
+                x.update({k:old[k] for k in ('market','excess20','excess60') if k in old})
+    missing=sorted(r['code'] for r in rows if r['code'] not in labels)
+    failures=0
+    for i in range(0,len(missing),25):
+        try:
+            batch=boards(source,missing[i:i+25])
+            stamp=now().date().isoformat()
+            labels.update({k:dict(v,boardDate=stamp) for k,v in batch.items()})
+            failures=0
+        except Exception as exc:
+            print('板块待补',i,type(exc).__name__)
+            failures+=1
+            if failures>=3:
+                break
+    for row in rows:
+        row.update(labels.get(row['code'],{}))
+    print('候选',len(rows),'行业',sum(bool(r.get('industry')) for r in rows),
+          '概念',sum(bool(r.get('themes')) for r in rows),
+          '扩展指标',sum(bool(r.get('research')) for r in rows),
+          '强弱对比',sum('excess60' in r.get('research',{}) for r in rows))
