@@ -1,7 +1,10 @@
 name: 主板低位量价选股
 on:
   schedule:
-    - cron: '0 10 * * 1-5' # 18:00 Shanghai
+    # UTC -> 北京时间 15:01、15:06、15:16、15:46、16:16、18:00
+    - cron: '1,6,16,46 7 * * 1-5'
+    - cron: '16 8 * * 1-5'
+    - cron: '0 10 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
@@ -27,6 +30,8 @@ jobs:
       fresh: ${{ steps.scan.outputs.fresh }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # read snapshots published while queued
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -37,6 +42,8 @@ jobs:
           key: quotes-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: quotes-v1-
       - id: scan
+        env:
+          QUANT_RECHECK: ${{ github.event.schedule == '16 8 * * 1-5' && 'yes' || 'no' }}
         run: python -u scripts/quant.py
       - uses: actions/cache/save@v4
         if: always() && steps.scan.outputs.started == 'yes'

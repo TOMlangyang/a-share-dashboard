@@ -50,8 +50,8 @@ def trade_day(payload, clock):
     d = date.fromisoformat(latest)
     if d>clock.date() or (clock.date()-d).days>14:
         raise ValueError('指数行情日期异常，请检查时钟或行情接口')
-    if d == clock.date() and clock.strftime('%H:%M')<'15:15':
-        raise ValueError('尚未收盘或数据未更新，请在北京时间15:15以后运行')
+    if d == clock.date() and clock.strftime('%H:%M')<'15:01':
+        raise ValueError('尚未收盘或数据未更新，请在北京时间15:01以后运行')
     return latest
 
 
@@ -68,6 +68,11 @@ def parse_quote(payload, sym, asof):
         raise ValueError('日线为空')
     if rows[-1][0]!=asof or qt[30][:8]!=asof.replace('-',''):
         raise ValueError('行情日期不符，可能停牌或数据未更新')
+    stamp=str(qt[30])
+    if len(stamp)<14 or not stamp[:14].isdigit() or stamp[8:14]<'150000':
+        raise ValueError('行情仍为盘中快照')
+    if abs(float(rows[-1][5])-float(qt[6]))>max(2,float(qt[6])*.0001):
+        raise ValueError('成交量尚未同步')
     if float(qt[6])<=0:
         raise Skip('无成交')
     # 腾讯成交量单位手，快照流通股本单位股，换手为近似值。
@@ -105,7 +110,8 @@ def parse_equity(payload, code, asof):
 
 
 class Market:
-    def __init__(self, root, gap):
+    def __init__(self, root, gap, refresh=False):
+        self.refresh=refresh
         self.root = Path(root)
         self.gap = gap
         self.lock = threading.Lock()
@@ -140,7 +146,7 @@ class Market:
         if p.exists():
             try:
                 old=json.loads(gzip.decompress(p.read_bytes()))
-                if history(old, sym)[-1][0]==day:
+                if not self.refresh and history(old, sym)[-1][0]==day:
                     return parse_quote(old,sym,day)
             except (OSError,ValueError,KeyError,TypeError,EOFError,IndexError):
                 old=None
@@ -167,7 +173,7 @@ def history(obj,sym):
 
 def merge_quotes(old,tail,sym):
     before,after=history(old,sym),history(tail,sym)
-    if not after or len(before)<750 or before[-1][0]>=after[-1][0]:
+    if not after or len(before)<750 or before[-1][0]>after[-1][0]:
         return None
     overlap=[r for r in after if r[0]<=before[-1][0]]
     if len(overlap)<5 or [r[:6] for r in before[-len(overlap):]]!=[r[:6] for r in overlap]:

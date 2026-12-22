@@ -26,6 +26,39 @@ def signals(f,**params):
 
 
 class QuantTest(unittest.TestCase):
+    def test_close_guard(self):
+        from datetime import datetime
+        from quant_market import trade_day, parse_quote
+        day='2025-12-31'
+        data={'data':{'sh000001':{'day':[[day]]}}}
+        with self.assertRaises(ValueError):
+            trade_day(data,datetime(2025,12,31,14,59))
+        self.assertEqual(trade_day(data,datetime(2025,12,31,15,1)),day)
+        qt=['']*80
+        qt[1],qt[2],qt[3],qt[6],qt[30]='示例','600001','10','35','20251231145959'
+        bars=[[d,cl,cl,h,l,v] for d,h,l,cl,v,t in fixture()]
+        payload={'data':{'sh600001':{'qt':{'sh600001':qt},'qfqday':bars}}}
+        with self.assertRaises(ValueError):
+            parse_quote(payload,'sh600001',day)
+        qt[30]='20251231150002'
+        self.assertEqual(parse_quote(payload,'sh600001',day)[0],'示例')
+        qt[6]='100'
+        with self.assertRaises(ValueError):
+            parse_quote(payload,'sh600001',day)
+
+    def test_repair(self):
+        from quant import retry_missing
+        from unittest.mock import patch
+        snap=dict(stats={'通过':1,'行情待核验':2},checked=['600001'],rows=[{'code':'600001'}],
+                  unknown=[dict(code=k,stage='行情待核验') for k in ['600002','600003']])
+        with patch('quant.inspect',return_value=('通过',dict(code='600002'))) as check:
+            r=retry_missing(snap,None,'2025-12-31',{'600002':'示例'})
+            self.assertEqual(check.call_count,1)
+            self.assertEqual(r['checked'],['600001','600002'])
+            self.assertEqual(r['stats']['行情待核验'],1)
+            self.assertEqual(r['unknown'][0]['code'],'600003')
+            self.assertIsNone(retry_missing(r,None,'2025-12-31',{}))
+
     def test_scope(self):
         self.assertTrue(all(main_board(c) for c in ['600000','000002','003001','605001']))
         self.assertFalse(any(main_board(c) for c in ['300000','688123','920001','60001']))

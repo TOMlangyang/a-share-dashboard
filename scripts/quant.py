@@ -129,14 +129,55 @@ def validate(obj):
         raise ValueError(f'覆盖不足，保留旧快照 {stats}')
 
 
+def retry_missing(previous, source, day, names):
+    """Only replace unresolved rows. A failed retry cannot drop a known stock."""
+    stats=Counter(previous['stats'])
+    pending=[]
+    for item in previous['unknown']:
+        code=item['code']
+        if code not in names:
+            pending.append(item)
+            continue
+        status,row=inspect(source,day,code,names[code])
+        if status.endswith('待核验'):
+            pending.append(item)
+            continue
+        stats[item['stage']]-=1
+        stats[status]+=1
+        if status in ('通过','归母净资产非正','范围外'):
+            previous['checked'].append(code)
+        if status=='通过':
+            previous['rows'].append(row)
+    if len(pending)==len(previous['unknown']):
+        return None
+    previous.update(stats=stats,unknown=pending,updated=now().isoformat(timespec='minutes'))
+    return previous
+
+
 def scan():
-    source=Market('.qcache',.5)
+    recheck=os.getenv('QUANT_RECHECK')=='yes'
+    scheduled=os.getenv('GITHUB_EVENT_NAME')=='schedule'
+    source=Market('.qcache',.5,refresh=recheck)
     clock=now()
     day=trade_day(source.fetch(QUOTE.format('sh000001',5)),clock)
     if clock.date().isoformat()!=day and os.getenv('GITHUB_EVENT_NAME')=='schedule':
         if clock.date().weekday()<5 and not (STORE/(day+'.json')).exists():
             raise RuntimeError('当日行情未就绪，请核对交易日')
         print('指数日期未切换，跳过',day)
+        return
+    dest=STORE/(day+'.json')
+    # The initial scan can take over 30 minutes; scheduled runs are serialized.
+    if (scheduled or os.getenv('GITHUB_EVENT_NAME')=='push') and dest.exists() and not recheck:
+        previous=json.loads(dest.read_text())
+        if not previous['unknown']:
+            print('当日已完整，跳过补查',day)
+            return
+        print('仅补查待核验项',len(previous['unknown']))
+        result=retry_missing(previous,source,day,universe(source.fetch(LIST)))
+        if result:
+            validate(result)
+            save(OUT/'day.json',result)
+            emit('fresh')
         return
     names=universe(source.fetch(LIST))
     emit('started')
@@ -174,8 +215,11 @@ def publish():
     if dates and dates[0]>day:
         raise ValueError('拒绝用较旧数据覆盖')
     dest=STORE/(day+'.json')
-    if dest.exists() and len(json.loads(dest.read_text())['unknown'])<len(obj['unknown']):
-        raise ValueError('保留当日较完整的版本')
+    if dest.exists():
+        prev=json.loads(dest.read_text())
+        if (len(prev['unknown'])<len(obj['unknown']) or
+                {x['code'] for x in obj['unknown']}.intersection(prev['checked'])):
+            raise ValueError('保留当日较完整的版本')
     save(dest,obj)
     dates=[day]+[d for d in dates if d!=day]
     for old in dates[60:]:
