@@ -21,7 +21,9 @@ on:
       - 'scripts/**'
       - '.github/workflows/daily.yml'
   schedule:
-    - cron: '40 17 * * 1-5'
+    - cron: '5,19,43 15 * * 1-5'
+      timezone: 'Asia/Shanghai'
+    - cron: '13 16,17,19 * * 1-5'
       timezone: 'Asia/Shanghai'
 
 permissions:
@@ -44,22 +46,35 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: true
+      - name: 检查今日行情
+        id: check
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, datetime as dt
+          from pathlib import Path
+          now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+          p = Path('data/latest.json')
+          d = json.loads(p.read_text()) if p.exists() else {}
+          done = d.get('date') == now.date().isoformat() and d.get('status') == 'verified' and d.get('summary',{}).get('broken') is not None
+          if os.getenv('GITHUB_EVENT_NAME') == 'schedule' and done and d.get('final_refresh'):
+              with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+                  print('skip=true',file=f)
+          PYTHON
       - name: 配置 Python
+        if: steps.check.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
       - name: 安装依赖
+        if: steps.check.outputs.skip != 'true'
         run: pip install -r requirements.txt
       - name: 测试数据筛选逻辑
+        if: steps.check.outputs.skip != 'true'
         run: python scripts/test_update_data.py
       - name: 安装可选涨停原因来源
+        if: steps.check.outputs.skip != 'true'
         run: pip install levistock || echo "可选原因插件不可用，原因标记待核实"
-      - name: 首次补录11月历史交易日
-        if: github.event_name == 'push'
-        id: backfill
-        continue-on-error: true
-        run: python scripts/backfill_history.py --start 2026-11-03 --end 2026-11-18 --limit 30
       - name: 手工指定历史回补范围
         if: github.event_name == 'workflow_dispatch'
         id: manual_backfill
@@ -69,16 +84,24 @@ jobs:
           HISTORY_END: ${{ inputs.end_date }}
         run: python scripts/backfill_history.py --start "$HISTORY_START" --end "$HISTORY_END" --limit 30
       - name: 标记部分历史回补失败
-        if: steps.backfill.outcome == 'failure' || steps.manual_backfill.outcome == 'failure'
+        if: steps.manual_backfill.outcome == 'failure'
         run: echo "历史回补部分日期失败：已保留成功存档，未获取的日期不在网页中显示。" >> "$GITHUB_STEP_SUMMARY"
       - name: 抓取交易日涨跌停
+        if: steps.check.outputs.skip != 'true'
         id: ingest
         continue-on-error: true
-        run: python scripts/update_data.py
+        timeout-minutes: 5
+        run: |
+          for wait in 0 15 45; do
+            sleep "$wait"
+            python scripts/update_data.py && exit 0
+          done
+          exit 1
       - name: 记录行情抓取失败
         if: steps.ingest.outcome == 'failure'
         run: echo "行情更新失败，保留上一次成功快照；网页仍然部署，不伪造数据。" >> "$GITHUB_STEP_SUMMARY"
       - name: 提交行情快照
+        if: steps.check.outputs.skip != 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -88,19 +111,27 @@ jobs:
             git push
           fi
       - name: 配置 Pages
+        if: steps.check.outputs.skip != 'true'
         uses: actions/configure-pages@v5
         with:
           enablement: true
       - name: 生成网页目录
+        if: steps.check.outputs.skip != 'true'
         run: |
           mkdir -p dist
           cp index.html dist/index.html
           cp -r data dist/data
           touch dist/.nojekyll
       - name: 上传 Pages 静态文件
+        if: steps.check.outputs.skip != 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
       - name: 发布 Pages
+        if: steps.check.outputs.skip != 'true'
         id: deploy
         uses: actions/deploy-pages@v4
+
+      - name: 报告抓取失败
+        if: steps.ingest.outcome == 'failure'
+        run: exit 1
