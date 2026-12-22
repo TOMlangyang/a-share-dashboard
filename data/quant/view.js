@@ -63,7 +63,7 @@ function recompute(){
 function filter(){
  const mode=el('change').value,query=el('search').value.trim().toUpperCase();
  visible=matched.filter(r=>(tab==='multi'?r.signal.length>1:r.signal.includes(tab)) &&
-   (!mode||mode===r.change) && (r.name+r.code).toUpperCase().includes(query));
+   (!mode||mode===r.change) && (r.name.toUpperCase().includes(query)||r.code.includes(query)));
  el('all').setAttribute('aria-pressed',String(!tab));
  el('multi').setAttribute('aria-pressed',String(tab==='multi'));
  visible.sort((a,b)=>{
