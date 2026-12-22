@@ -169,6 +169,24 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
 .filters .select{font-size:14px;padding:8px;min-height:42px}
 .tabs{width:100%;display:flex;padding:3px;gap:1px}.tabs .tab{flex:1;padding:9px 2px;font-size:13px}
 }
+#panorama{margin:16px 0;scroll-margin-top:16px;background:linear-gradient(120deg,#fffaf6de,#f3f4f5c9);overflow-wrap:anywhere}
+#panorama:empty{display:none}
+#panorama h2{font-size:clamp(19px,2vw,25px);margin:14px 0 6px;line-height:1.4}
+#panorama p{font-size:14px;line-height:1.72;margin:6px 0;color:#455460}
+#panorama .reviewTabs{display:grid;grid-template-columns:repeat(5,1fr);background:#dfdada6e;border-radius:14px;padding:4px;margin:16px 0 6px}
+.reviewTabs button,#panorama .issuer{color:#495664;border:none;background:transparent;border-radius:11px;padding:10px 0}
+.reviewTabs button[aria-pressed=true]{background:#fffdfb;color:#305657;font-weight:700;box-shadow:0 2px 7px #594c4617}
+#panorama .item{padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+#panorama .item:last-child{border:none}
+#panorama .issuer{display:inline-grid;background:#ffffffa6;border:1px solid var(--line);margin:6px 5px 0 0;text-align:left;padding:8px 10px;gap:3px;font-size:14px}
+#panorama .issuer small,#panorama details,#panorama details p{color:#596874;font-size:12px;line-height:1.65}
+#panorama summary{cursor:pointer;padding:10px 0 0}
+#panorama a{color:#365f79}
+#panorama .conditions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#panorama .conditions b{margin-right:8px;color:#34756a}
+#panorama .conditions p+p b{color:#aa5059}
+#panorama .briefhead small{font-size:12px}
+@media(max-width:650px){#panorama .conditions{display:block}.reviewTabs button{font-size:13px}.reviewTabs button:last-child{font-size:12px}#panorama .item{padding:10px 0}#panorama .briefhead{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -177,6 +195,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
     <div class="brand"><div class="mark">势</div><div><b>市场观测站</b></div></div>
     
     <button class="nav-item active" onclick="document.getElementById('overview').scrollIntoView()"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>市场总览</span></button>
+    <button class="nav-item" onclick="document.getElementById('panorama').scrollIntoView()"><svg viewBox="0 0 24 24"><path d="M4 3h16v18H4zM8 8h8M8 12h8M8 16h5"/></svg><span>全景复盘</span></button>
     <button class="nav-item" onclick="jump('up')"><svg viewBox="0 0 24 24"><path d="m4 17 6-6 4 4 6-9"/><path d="M14 6h6v6"/></svg><span>涨停梯队</span></button>
     <button class="nav-item" onclick="jump('down')"><svg viewBox="0 0 24 24"><path d="m4 7 6 6 4-4 6 9"/><path d="M14 18h6v-6"/></svg><span>跌停风险</span></button>
     <button class="nav-item" onclick="jump('broken')"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/><path d="m5 5 14 14"/></svg><span>炸板观察</span></button>
@@ -193,6 +212,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
       <div class="kpi"><div class="head">首板数量<b style="color:var(--blue)">Ⅰ</b></div><div class="value" id="firstCount">—</div></div>
       <div class="kpi"><div class="head">最高连板<b style="color:var(--gold)">♛</b></div><div class="value gold" id="maxCount">—</div><div class="foot" id="maxText">昨日延续的最高高度</div></div>
     </section>
+    <section class="panel" id="panorama"></section>
     <section id="brief"></section>
     <section class="panels">
       <div class="panel"><div class="panel-h"><div><div class="panel-title">近期市场情绪趋势</div></div><span class="legend"><i></i>涨停 <i style="background:var(--green);margin-left:12px"></i>跌停</span></div><div id="trendArea"><div class="empty-small">历史数据积累后自动形成趋势曲线</div></div><div class="ladder"><div class="cell"><b id="firstL">—</b><small>首板</small></div><div class="cell"><b id="secondL">—</b><small>2连板</small></div><div class="cell"><b id="thirdL">—</b><small>3板及以上</small></div><div class="cell"><b id="brokenL">—</b><small>炸板</small></div></div></div>
@@ -226,6 +246,63 @@ function renderNotice(){
  setContent('dataTime',ok?'更新 '+(DATA.updated_at||'').slice(5,16).replace('T',' '):'');
  setContent('sources','东方财富行情池 · 按代码和名称筛选，未逐笔核验封单及交易资格。策略由收盘数据生成，仅供观察。');
 }
+let report=null, reportPage=0;
+function showReport(){
+ const box=$('panorama'),r=report;
+ if(!r||r.date!==DATA.date)return;
+ const labels=['情绪','梯队','催化','风险','明日策略'];
+ const item=(title,body)=>'<div class="item"><b>'+esc(title)+'</b>'+body+'</div>';
+ const para=v=>'<p>'+esc(v)+'</p>';
+ const group=arr=>arr.map(([k,v])=>item(k,para(v))).join('');
+ const pool=(rows)=>rows.map(x=>'<button class="issuer" data-issue="'+esc(x.code)+'"><b>'+esc(x.name)+'</b><small>'+esc(x.code)+' · '+fmtNum(x.price)+' 元</small></button>').join('');
+ const {up,down,broken=[]}=DATA.stocks;
+ const notes=rows=>rows.filter(x=>r.stocks?.[x.code]).map(x=>'<div class="item">'+pool([x])+para(r.stocks[x.code])+'</div>').join('');
+ let content='';
+ if(reportPage===0)content=group(r.overview);
+ if(reportPage===1){
+  for(const n of [...new Set(up.map(x=>x.streak))].sort((a,b)=>b-a)){
+   const rows=up.filter(x=>x.streak===n).sort((a,b)=>String(a.sector).localeCompare(String(b.sector),'zh-CN'));
+   content+=item((n===1?'首板':n?n+' 连板':'待核实')+' · '+rows.length+' 只','<div>'+pool(rows)+'</div>');
+  }
+  content+=group(r.ladder)+notes(up);
+ }
+ if(reportPage===2)content=group(r.drivers);
+ if(reportPage===3)content=group(r.risks)+notes([...down,...(broken||[])])+
+  item('跌停股 · '+down.length+' 只','<div>'+pool(down)+'</div>')+
+  (broken?.length?item('炸板股 · '+broken.length+' 只','<div>'+pool(broken)+'</div>'):'');
+ if(reportPage===4)content=para(r.plan)+r.strategy.map(([k,yes,no],i)=>item((i+1)+' · '+k,'<div class="conditions"><p><b>确认</b>'+esc(yes)+'</p><p><b>放弃</b>'+esc(no)+'</p></div>')).join('');
+ if(!box.querySelector('.reviewTabs')){
+  box.innerHTML='<div class="briefhead">全景复盘<small>'+esc(r.date)+' · '+esc(r.time)+'</small></div><h2>'+esc(r.headline)+'</h2>'+para(r.summary)+
+   '<div class="reviewTabs" role="group" aria-label="全景复盘栏目">'+labels.map((label,i)=>'<button data-page="'+i+'">'+label+'</button>').join('')+'</div><div id="reviewPage" aria-live="polite"></div>'+
+   '<details><summary>来源与核验范围</summary>'+para(r.coverage)+r.sources.map(([name,url])=>/^https:\/\//i.test(url||'')?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(name)+'</a></p>':para(name)).join('')+'</details>';
+ }
+ box.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.page)===reportPage));
+ $('reviewPage').innerHTML=content;
+}
+$('panorama').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.issue)openStock(b.dataset.issue,true);
+ else if(b.dataset.page!=null){reportPage=Number(b.dataset.page);showReport()}
+ else if(b.dataset.retry)loadReview(DATA);
+});
+async function loadReview(snapshot){
+ const day=snapshot.date,box=$('panorama');
+ report=null;reportPage=0;box.textContent='正在读取全景复盘…';
+ try{
+  const res=await fetch('data/reviews/'+encodeURIComponent(day)+'.json?v='+Date.now(),{cache:'no-store'});
+  if(snapshot!==DATA)return;
+  if(res.status===404){box.textContent=day+' 暂无定时复盘，以下为收盘数据简评。';return}
+  if(!res.ok)throw Error();
+  const obj=await res.json();
+  if(snapshot!==DATA)return;
+  if(obj.date!==day||!obj.headline||!obj.summary||!obj.plan||!['overview','ladder','drivers','risks','strategy','sources'].every(k=>Array.isArray(obj[k])&&obj[k].length&&obj[k].every(row=>Array.isArray(row)&&row.length>=(k==='strategy'?3:k==='sources'?1:2))))throw Error();
+  report=obj;showReport();review();
+ }catch(e){
+  if(snapshot!==DATA)return;
+  report=null;box.innerHTML='全景复盘加载失败 <button class="issuer" data-retry="1">重试</button>';review();
+ }
+}
+
 function review(){
  const s=DATA.summary, {up,down}=DATA.stocks, box=$('brief');
  if(DATA.status!=='verified'||!up.length){box.innerHTML='';return}
@@ -246,19 +323,22 @@ function review(){
  const links=(list,tab)=>list.slice(0,3).map(([k,v])=>'<button data-pool="'+tab+'" data-sector="'+esc(k)+'">'+esc(label(k))+' <b>'+v+'</b></button>').join('')||'—';
  const metric=(k,v)=>'<div><span>'+k+'</span><strong>'+v+'</strong></div>';
  const line=(k,v)=>'<div class="rule"><b>'+k+'</b><div>'+v+'</div></div>';
+ const daily=report?.date===DATA.date?report:null;
  const focus=strong?esc(label(leader)):'涨停较集中的行业';
  box.innerHTML='<article class="panel"><div class="briefhead">收盘复盘<small>'+DATA.date+'</small></div><div class="metrics">'+
  metric('封板率',rate(seal))+metric('连板',up.filter(x=>x.streak>=2).length+'只')+metric('首板晋级',s.prev_first?rate(s.promoted/s.prev_first):'—')+'</div>'+
  '<div class="digest">'+compare+(s.max_streak>=2?esc(names)+' 达到 '+s.max_streak+' 连板。':'涨停股均为首板。')+'</div>'+
  line('涨停',links(hot,'up'))+line('跌停',links(cold,'down'))+'</article>'+
+ (daily?'<article class="panel plan"><div class="briefhead">下一交易日策略<small>'+esc(daily.mood)+'</small></div><div class="focus">'+esc(daily.strategy.slice(0,3).map(row=>row[0]).join(' · '))+'</div><div class="digest">'+esc(daily.plan)+'</div>'+line('查看','<button data-plan="1">各方向确认与放弃条件 →</button>')+'</article>':
  '<article class="panel plan"><div class="briefhead">'+(DATA.date===beijingToday()?'明日策略':'下一交易日策略')+'<small>'+tone+'</small></div>'+
  '<div class="focus">'+(risk?'先看跌停股能否止跌':strong?'重点观察 '+focus:'等待同一行业多股走强')+'</div>'+
  line('竞价',risk?'观察前日跌停股。若仍有多股封死跌停，暂不参与接力。':'看'+focus+'前排能否维持强势，同时观察同行首板股的开盘表现。')+
  line('确认','9:35 前观察'+focus+'是否有多股站稳分时均价，成交活跃股能否同步走强。')+
- line('放弃',(cold[0]?.[1]>=2?esc(label(cold[0][0]))+'跌停继续扩散，或':'')+'前排开板后无法回封、同行走弱，放弃追涨。预期收益不足风险的 1.8 倍则观望。')+'</article>';
+ line('放弃',(cold[0]?.[1]>=2?esc(label(cold[0][0]))+'跌停继续扩散，或':'')+'前排开板后无法回封、同行走弱，放弃追涨。预期收益不足风险的 1.8 倍则观望。')+'</article>');
 }
 $('brief').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.plan){reportPage=4;showReport();$('panorama').querySelector('.reviewTabs').scrollIntoView({block:'start'});return}
  jump(b.dataset.pool);
  $('sector').value=STATE.sector=b.dataset.sector;renderTable()
 });
@@ -308,7 +388,7 @@ return x.spans?.includes(STATE.stage);
 })}
 function renderTable(){let rows=visibleRows(),pages=Math.max(1,Math.ceil(rows.length/STATE.pageSize));STATE.page=Math.min(STATE.page,pages);let pageRows=rows.slice((STATE.page-1)*STATE.pageSize,STATE.page*STATE.pageSize);$('tbody').innerHTML=pageRows.length?pageRows.map(x=>{let label=boardText(x),nm=nmText(x),lvl=x.reason_level==='market'?'市场归因':x.reason_level==='official'?'公告核实':'待核实';return `<tr data-code="${esc(x.code)}"><td><strong class="stock-name">${esc(x.name)}</strong><span class="stock-code">${esc(x.code)}</span></td><td class="num" style="color:var(--txt);font-weight:650">${fmtNum(x.price)}</td><td class="num ${x.pct>=0?'pos':'neg'}">${x.pct>=0?'+':''}${fmtNum(x.pct)}%</td><td><span class="tag ${x.streak>=2&&x.kind==='up'?'hot':'soft'}">${esc(label)}</span>${nm?`<span class="stock-code spans">${esc(nm)}</span>`:''}</td><td>${esc(x.sector||x.industry||'—')}</td><td class="num">${esc(x.first_time||x.last_time||'—')}</td><td class="reason-cell" title="${esc(x.reason||'')}">${esc(x.reason||'尚无可核实信息')}</td><td><span class="level ${x.reason_level==='pending'?'pending':''}">${lvl}</span></td><td><button class="row-action" data-code="${esc(x.code)}">查看 ↗</button></td></tr>`}).join(''):'<tr><td colspan="9" style="text-align:center;color:#8ca2bd;padding:45px">暂无符合筛选条件的数据</td></tr>';setContent('rowSummary',`共 ${rows.length} 只 · 当前 ${pageRows.length} 只 · ${DATA.date} · ${DATA.status==='verified'?'收盘池数据':'暂无真实数据'}`);setContent('pageDisplay',`${STATE.page} / ${pages}`);$('prev').disabled=STATE.page<=1;$('next').disabled=STATE.page>=pages}
 function render(){calculateBoards();renderKPIs();review();renderNotice();renderTrend();renderSectors();sectorOptions();renderTable()}
-function openStock(code){const x=(DATA.stocks?.[STATE.tab]||[]).find(r=>r.code===code);if(!x)return;const f=(n)=>n==null?'—':fmtNum(n),k=x.kind==='down'?'跌停':'涨停',l=x.reason_level==='market'?'第三方媒体/市场归因（非因果证明）':x.reason_level==='official'?'公告核实':'尚未核实';$('drawerContent').innerHTML=`<h2>${esc(x.name)}</h2><div class="drawer-sub">${esc(x.code)} · ${esc(x.industry||'行业待核实')}</div><div class="drawer-price ${x.pct<0?'down':''}">${f(x.price)} <span style="font-size:16px;vertical-align:middle">${x.pct>=0?'+':''}${f(x.pct)}%</span></div><div class="dgrid"><div class="ditem"><span>当前板型</span><b>${esc(boardText(x))}</b></div><div class="ditem"><span>近10个交易日</span><b>${esc(nmText(x)|| (x.streak>=1?x.streak+'天'+x.streak+'板':'—'))}</b></div><div class="ditem"><span>首次封板时间</span><b>${esc(x.first_time||'—')}</b></div><div class="ditem"><span>最终封板时间</span><b>${esc(x.last_time||'—')}</b></div><div class="ditem"><span>封板资金</span><b>${x.seal_amount==null?'未提供':(x.seal_amount/100000000).toFixed(2)+' 亿元'}</b></div><div class="ditem"><span>换手率</span><b>${x.turnover==null?'—':f(x.turnover)+'%'}</b></div></div><div class="section-label">细分板块</div><div class="tag">${esc(x.sector||x.industry||'待核实')}</div>${(x.themes||[]).map(t=>` <span class="tag soft">${esc(t)}</span>`).join('')}<div class="section-label">${k}逻辑 / 驱动说明</div><div class="reason-box">${esc(x.reason||'暂无经独立核实的直接原因')}</div><div class="warn">核实级别：${esc(l)}。${x.reason_source?' 来源：'+esc(x.reason_source):''} 涨跌停事件与新闻同期发生不代表必然因果。</div><div class="section-label">数据时点与来源</div><div style="font-size:12px;color:#b8cce2">${esc(DATA.date)} · ${esc(DATA.source||'暂无')}</div>`;$('overlay').classList.add('open');document.body.style.overflow='hidden'}
+function openStock(code,all=false){const x=(all?Object.values(DATA.stocks).flat().filter(Boolean):DATA.stocks?.[STATE.tab]||[]).find(r=>r.code===code);if(!x)return;const f=(n)=>n==null?'—':fmtNum(n),k=x.kind==='down'?'跌停':x.kind==='broken'?'炸板':'涨停',l=x.reason_level==='market'?'第三方媒体/市场归因（非因果证明）':x.reason_level==='official'?'公告核实':'尚未核实';$('drawerContent').innerHTML=`<h2>${esc(x.name)}</h2><div class="drawer-sub">${esc(x.code)} · ${esc(x.industry||'行业待核实')}</div><div class="drawer-price ${x.pct<0?'down':''}">${f(x.price)} <span style="font-size:16px;vertical-align:middle">${x.pct>=0?'+':''}${f(x.pct)}%</span></div><div class="dgrid"><div class="ditem"><span>当前板型</span><b>${esc(boardText(x))}</b></div><div class="ditem"><span>近10个交易日</span><b>${esc(nmText(x)|| (x.streak>=1?x.streak+'天'+x.streak+'板':'—'))}</b></div><div class="ditem"><span>首次封板时间</span><b>${esc(x.first_time||'—')}</b></div><div class="ditem"><span>最终封板时间</span><b>${esc(x.last_time||'—')}</b></div><div class="ditem"><span>封板资金</span><b>${x.seal_amount==null?'未提供':(x.seal_amount/100000000).toFixed(2)+' 亿元'}</b></div><div class="ditem"><span>换手率</span><b>${x.turnover==null?'—':f(x.turnover)+'%'}</b></div></div>${report?.stocks?.[x.code]?'<div class="section-label">定时复盘 · '+esc(DATA.date)+'</div><div class="reason-box">'+esc(report.stocks[x.code])+'</div>':''}<div class="section-label">细分板块</div><div class="tag">${esc(x.sector||x.industry||'待核实')}</div>${(x.themes||[]).map(t=>` <span class="tag soft">${esc(t)}</span>`).join('')}<div class="section-label">${k}逻辑 / 驱动说明</div><div class="reason-box">${esc(x.reason||'暂无经独立核实的直接原因')}</div><div class="warn">核实级别：${esc(l)}。${x.reason_source?' 来源：'+esc(x.reason_source):''} 涨跌停事件与新闻同期发生不代表必然因果。</div><div class="section-label">数据时点与来源</div><div style="font-size:12px;color:#596874">${esc(DATA.date)} · ${esc(DATA.source||'暂无')}</div>`;$('overlay').classList.add('open');document.body.style.overflow='hidden'}
 function closeDrawer(){$('overlay').classList.remove('open');document.body.style.overflow=''}
 function jump(tab){selectTab(tab);$('listPanel').scrollIntoView({behavior:'smooth'})}
 function selectTab(tab){STATE.tab=tab;calculateBoards();STATE.stage='all';STATE.sector='all';STATE.page=1;$('stage').value='all';document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));sectorOptions();renderTable()}
@@ -323,7 +403,7 @@ async function loadData(force=false,archive='latest'){
    const obj=await res.json();
    if(id!==ticket)return;
    if(obj.status!=='verified'||obj.schema_version!==1||!obj.stocks?.up||!obj.summary||(!latest&&obj.date!==archive))throw Error('行情尚未就绪，请稍后重试。');
-   DATA=obj;selectedArchive=archive;date.value=obj.date;STATE.page=1;STATE.stage=STATE.sector='all';render();
+   DATA=obj;loadReview(obj);selectedArchive=archive;date.value=obj.date;STATE.page=1;STATE.stage=STATE.sector='all';render();
  }catch(e){
    if(id!==ticket)return;
    if(DATA.status==='verified')date.value=DATA.date;
