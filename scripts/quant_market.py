@@ -72,6 +72,8 @@ def parse_quote(payload, sym, asof):
     stamp=str(qt[30])
     if len(stamp)<14 or not stamp[:14].isdigit() or stamp[8:14]<'150000':
         raise ValueError('行情仍为盘中快照')
+    if not all(math.isfinite(float(qt[j])) for j in (3,6)):
+        raise ValueError('收盘行情异常')
     if abs(float(rows[-1][5])-float(qt[6]))>max(2,float(qt[6])*.0001):
         raise ValueError('成交量尚未同步')
     if float(qt[6])<=0:
@@ -110,6 +112,49 @@ def parse_equity(payload, code, asof):
     return value,x['REPORT_DATE'][:10],x['NOTICE_DATE'][:10]
 
 
+SINA_DAILY=('https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData'
+            '?symbol={}&scale=240&ma=no&datalen=800')
+SINA_FACTORS='https://finance.sina.com.cn/realstock/company/{}/qfq.js'
+
+
+def decode_factors(raw,sym):
+    # Extract JSON only. Never execute the provider's JavaScript.
+    prefix='var '+sym+'qfq='
+    text=raw.decode('utf-8-sig').strip()
+    if not text.startswith(prefix):
+        raise ValueError('复权因子代码异常')
+    return json.JSONDecoder().raw_decode(text[len(prefix):].lstrip())[0]
+
+
+def alternate_history(sym,day,qt,daily,adjustment):
+    factors=adjustment['data']
+    if (not factors or int(adjustment['total'])!=len(factors)
+            or not daily or daily[-1]['day']!=day or qt[2]!=sym[2:]
+            or qt[30][:8]!=day.replace('-','') or qt[30][8:14]<'150000'):
+        raise ValueError('备用日线日期、代码或复权资料异常')
+    series=[(date.fromisoformat(x['d']).isoformat(),float(x['f'])) for x in factors]
+    if (series[0][0]>day or series[0][1]!=1 or any(not math.isfinite(f) or f<=0 for d,f in series)
+            or any(a[0]<=b[0] for a,b in zip(series,series[1:]))):
+        raise ValueError('备用复权因子异常')
+    bars=[]
+    for row in daily:
+        dt=date.fromisoformat(row['day']).isoformat()
+        factor=next((f for d,f in series if d<=dt),None)
+        if not factor or (bars and dt<=bars[-1][0]):
+            raise ValueError('备用日线顺序或因子覆盖异常')
+        o,c,h,l=[round(float(row[k])/factor,3) for k in ('open','close','high','low')]
+        vol=float(row['volume'])/100
+        if not math.isfinite(vol) or vol<0 or (vol and not 0<l<=min(o,c)<=max(o,c)<=h):
+            raise ValueError('备用量价异常')
+        bars.append([dt,o,c,h,l,vol])
+    if len(bars)<750:
+        raise ValueError('备用历史不足，不据此判断上市时间')
+    if (any(abs(bars[-1][i]-float(qt[j]))>.001 for i,j in ((2,3),(3,33),(4,34)))
+            or abs(bars[-1][5]-float(qt[6]))>2):
+        raise ValueError('备用日线与收盘快照不符')
+    return {'provider':'sina','data':{sym:{'qfqday':bars,'qt':{sym:qt}}}}
+
+
 class Market:
     def __init__(self, root, gap, refresh=False):
         self.refresh=refresh
@@ -120,6 +165,8 @@ class Market:
         self.blocked = set()
         self.closes = {}
         self.prev_date = None
+        self.providers = {}
+        self.primary_errors = 0
 
     def fetch(self, url):
         host=urlsplit(url).hostname
@@ -135,11 +182,15 @@ class Market:
                     raw=f.read()
                     if host=='qt.gtimg.cn':
                         return parse_batch(raw.decode('gb18030'))
+                    if host=='finance.sina.com.cn':
+                        return decode_factors(raw,urlsplit(url).path.split('/')[-2])
                     return json.loads(raw.decode('utf-8-sig'))
             except (OSError, ValueError) as exc:
                 if isinstance(exc,HTTPError) and exc.code in (403,429):
                     self.blocked.add(host)
                     raise RuntimeError('接口拒绝访问或限流，请稍后重试') from exc
+                if isinstance(exc,HTTPError) and exc.code==501:
+                    raise
                 if attempt==1:
                     raise
                 time.sleep(2**attempt)
@@ -147,6 +198,25 @@ class Market:
     def load_closes(self,codes):
         symbols=[symbol(k) for k in codes]
         self.closes.update(self.fetch("https://qt.gtimg.cn/q="+','.join(symbols)))
+
+    def download(self,code,day,old):
+        sym=symbol(code)
+        if self.primary_errors<2 and 'web.ifzq.gtimg.cn' not in self.blocked:
+            try:
+                merged=None
+                if old and old.get('provider')!='sina':
+                    tail=self.fetch(QUOTE.format(sym,30))
+                    merged=merge_quotes(old,tail,sym)
+                obj=merged or self.fetch(QUOTE.format(sym,800))
+                self.primary_errors=0
+                return obj
+            except (OSError,RuntimeError) as exc:
+                self.primary_errors+=1
+                print('主日线服务异常',type(exc).__name__,getattr(exc,'code',''))
+        if sym not in self.closes:
+            self.load_closes([code])
+        return alternate_history(sym,day,self.closes[sym],self.fetch(SINA_DAILY.format(sym)),
+                                 self.fetch(SINA_FACTORS.format(sym)))
 
     def quote(self,code,day,local_only=False):
         sym=('sh' if code.startswith('6') else 'sz')+code
@@ -158,6 +228,7 @@ class Market:
             try:
                 old=json.loads(gzip.decompress(p.read_bytes()))
                 if not self.refresh and history(old, sym)[-1][0]==day:
+                    self.providers[code]=old.get('provider','tencent')
                     return parse_quote(old,sym,day)
             except (OSError,ValueError,KeyError,TypeError,EOFError,IndexError):
                 old=None
@@ -166,10 +237,8 @@ class Market:
             merged=append_close(old,sym,self.closes[sym],self.prev_date,day)
         if local_only and not merged:
             raise LookupError('需回补历史')
-        if old and not merged:
-            tail=self.fetch(QUOTE.format(sym,30))
-            merged=merge_quotes(old,tail,sym)
-        obj=merged or self.fetch(QUOTE.format(sym,800))
+        obj=merged or self.download(code,day,old)
+        self.providers[code]=obj.get('provider','tencent')
         # Cache short histories too, so new listings need not be downloaded daily.
         try:
             result=parse_quote(obj,sym,day)
@@ -238,7 +307,7 @@ def append_close(old,sym,qt,previous,day):
         if not 0<float(qt[34])<=float(qt[3])<=float(qt[33]) or float(qt[6])<=0:
             return None
         new=[day,qt[5],qt[3],qt[33],qt[34],qt[6]]
-        return {'data':{sym:{'qfqday':(rows+[new])[-800:],'qt':{sym:qt}}}}
+        return {'provider':old.get('provider','tencent'),'data':{sym:{'qfqday':(rows+[new])[-800:],'qt':{sym:qt}}}}
     except (IndexError,TypeError,KeyError,ValueError):
         return None
 

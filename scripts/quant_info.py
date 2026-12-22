@@ -17,13 +17,21 @@ def boards(source,codes):
               filter=f'(SECURITY_CODE in ({items}))',pageSize=500,
               sortColumns='SECURITY_CODE,BOARD_CODE',sortTypes='1,1')
     rows=[]
+    expected=None
     for page in range(1,7):
         result=source.fetch(REPORT+urlencode(dict(args,pageNumber=page)))['result']
         if not result or int(result['pages'])>6:
             raise ValueError('未取得完整的板块分页')
+        if result.get('count') is not None:
+            count=int(result['count'])
+            if expected is not None and count!=expected:
+                raise ValueError('板块分页有变化')
+            expected=count
         rows.extend(result['data'])
         if page>=int(result['pages']):
             break
+    if expected is not None and len(rows)!=expected:
+        raise ValueError('板块数据不完整')
     out={}
     for k in codes:
         relevant=[r for r in rows if r['SECURITY_CODE']==k and r.get('BOARD_NAME')
@@ -88,7 +96,7 @@ def enrich(source,result,previous,prices=None):
     labels={}
     for code,r in prior.items():
         if r.get('industry') or r.get('themes'):
-            labels[code]={k:r[k] for k in ('industry','themes','boardDate')}
+            labels[code]={k:r[k] for k in ('industry','themes','boardDate') if k in r}
     try:
         prices=prices or market_context(source,day)
         closes=list(prices.values())
@@ -119,13 +127,15 @@ def enrich(source,result,previous,prices=None):
             old=prior.get(code,{}).get('research',{})
             if all(x.get(k)==old.get(k) for k in ('start20','start60','ret20','ret60')):
                 x.update({k:old[k] for k in ('market','excess20','excess60') if k in old})
-    missing=sorted(r['code'] for r in rows if r['code'] not in labels)
+    missing=sorted(r['code'] for r in rows if not labels.get(r['code'],{}).get('industry'))
     failures=0
     for i in range(0,len(missing),25):
         try:
             batch=boards(source,missing[i:i+25])
             stamp=now().date().isoformat()
-            labels.update({k:dict(v,boardDate=stamp) for k,v in batch.items()})
+            for k,v in batch.items():
+                if v.get('industry') or k not in labels:
+                    labels[k]=dict(v,boardDate=stamp)
             failures=0
         except Exception as exc:
             print('板块待补',i,type(exc).__name__)

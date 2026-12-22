@@ -69,7 +69,7 @@ class QuantTest(unittest.TestCase):
 
     def test_partial(self):
         import quant
-        keys=[str(i).zfill(6) for i in range(1,2201)]
+        keys=[str(i).zfill(6) for i in range(1,1101)]+[str(i) for i in range(600000,601100)]
         with TemporaryDirectory() as d, patch.object(quant,'STORE',Path(d)/'store'), patch.object(quant,'OUT',Path(d)/'out'):
             obj=dict(schema=1,date='2025-12-31',partial=True,stats={'通过':1,'范围外':99,'行情待核验':2100},
                      checked=keys[:100],rows=[{'code':keys[0]}],unknown=[{'code':k} for k in keys[100:]])
@@ -191,6 +191,93 @@ class QuantTest(unittest.TestCase):
         history(changed,'sym')[3][1]=9
         self.assertIsNone(merge_quotes(old,changed,'sym'))
         self.assertIsNone(merge_quotes(old,quote(800,830),'sym'))
+
+    def test_alternate_adjustment_and_guards(self):
+        from quant_market import alternate_history, decode_factors, parse_quote, Market
+        qt=['']*80
+        qt[1],qt[2],qt[3],qt[6],qt[30]='测试','600001','10','35','20251231150500'
+        qt[33],qt[34]='10.1','9.9'
+        sym='sh600001'
+        raw=[dict(day=dt,open=c,close=c,high=h,low=l,volume=v*100) for dt,h,l,c,v,_ in fixture()]
+        factors=dict(total=2,data=[dict(d='2025-01-01',f='1'),dict(d='1900-01-01',f='2')])
+        encoded=('var '+sym+'qfq='+json.dumps(factors)+';/* ignore */').encode()
+        self.assertEqual(decode_factors(encoded,sym),factors)
+        with self.assertRaises(ValueError):
+            decode_factors(encoded,'sh600002')
+        def convert():
+            return alternate_history(sym,'2025-12-31',qt,raw,factors)
+        data=convert()
+        name,bars=parse_quote(data,sym,'2025-12-31')
+        self.assertEqual(bars[0][3],5)
+        self.assertEqual(bars[-1][3:5],(10,35))
+        with TemporaryDirectory() as root:
+            src=Market(root,0)
+            src.closes[sym]=qt
+            with patch.object(src,'fetch',side_effect=[OSError('unavailable'),raw,factors]):
+                self.assertEqual(src.quote('600001','2025-12-31')[1],bars)
+            self.assertEqual(src.providers['600001'],'sina')
+            self.assertEqual(src.quote('600001','2025-12-31',local_only=True)[1],bars)
+        qt[6]='500'
+        with self.assertRaises(ValueError):convert()
+        qt[6]='35'
+        raw[-1]['day']='2025-12-30'
+        with self.assertRaises(ValueError):convert()
+        raw[-1]['day']='2025-12-31'
+        factors['data'][0]['d']='2026-01-01'
+        with self.assertRaises(ValueError):convert()
+
+    def test_progress_isolation(self):
+        from quant import changed
+        class Cache:
+            blocked=set()
+        src=Cache()
+        before=dict(checked=['600001','600002'],nonpositive=['600002'],stats={'通过':1,'归母净资产非正':1},
+                    rows=[dict(code='600001',research=dict(excess20=2))],unknown=[])
+        with TemporaryDirectory() as root:
+            src.root=Path(root)
+            after=collect(src,'2025-12-31',dict.fromkeys(before['checked'],'模拟'),before,0)
+        self.assertFalse(changed(before,after))
+        after['rows'][0]['research']['excess20']=3
+        self.assertTrue(changed(before,after))
+        self.assertEqual(before['rows'][0]['research']['excess20'],2)
+        self.assertEqual(after['stats']['归母净资产非正'],1)
+
+    def test_coverage_and_rotation(self):
+        from quant import balance
+        queued=['600001','600002','000002','000003']
+        self.assertEqual(balance(queued,['000001'],'seed')[0][0],'6')
+        self.assertEqual(sorted(balance(queued,[],'seed')),sorted(queued))
+        # Global missing rate 7.3%, but all the holes are in Shanghai.
+        data=dict(schema=1,date='2025-12-31',checked=[str(x) for x in range(600000,600940)]+
+                  [str(x).zfill(6) for x in range(1100)],
+                  unknown=[dict(code=str(x)) for x in range(600940,601100)],
+                  stats={'通过':1,'范围外':2039,'行情待核验':160},rows=[{'code':'600000'}])
+        check_partial(data)
+        with self.assertRaises(ValueError):validate(data)
+        data['unknown'][0]=data['unknown'][1]
+        with self.assertRaises(ValueError):check_partial(data)
+
+    def test_pullback_scoring_window(self):
+        f=features(fixture([10.6,10.5,10.36,10.21],[120,45,42,37]))
+        src="""const {evaluate,rate,context}=require('./data/quant/model.js');
+        const assert=require('assert'),r=JSON.parse(require('fs').readFileSync(0,'utf8'));
+        r.box=false;
+        const hits=evaluate(r);
+        assert.deepEqual(Object.keys(hits),['D']);
+        const a=rate(r,hits);
+        assert.equal(a.best,'缩量回踩');
+        r.q=1.1;
+        assert.equal(rate(r,hits).parts[3].value,a.parts[3].value);
+        r.breaks[0].quiet=.69;
+        assert(rate(r,hits).parts[3].value<a.parts[3].value);
+        r.research={slope:-3,longSlope:-5,ma60:12,lift:-2};
+        const ctx=context(r);
+        assert.equal(ctx.trend,'中长期下行');
+        assert(ctx.dryDays>=0&&ctx.dryDays<=20);
+        assert.equal(ctx.room,null);
+        assert.equal(ctx.distance,null);
+        assert.equal(context({...r,provider:'sina'}).source,'新浪前复权')"""
+        subprocess.run(['node','-e',src],input=json.dumps(f),text=True,check=True)
 
     def test_fail_closed(self):
         with self.assertRaises(ValueError):

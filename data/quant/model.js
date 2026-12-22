@@ -16,10 +16,15 @@ function coupled(r){
   }
   return count>=3;
 }
+function low(x,p){
+  return x.pos<=p.pos+1e-8 && x.dd>=p.dd-1e-8 && x.age>=p.age && x.reb<=p.reb+1e-8;
+}
+function breakout(r,p){
+  return r.breaks.find(x=>low(x,p) && x.mult>=p.mult && x.quiet<=p.quiet);
+}
 function evaluate(r,p=defaults){
-  const low=x=>x.pos<=p.pos+1e-8 && x.dd>=p.dd-1e-8 && x.age>=p.age && x.reb<=p.reb+1e-8;
   const hits={};
-  if(!low(r))return hits;
+  if(!low(r,p))return hits;
   const thin=r.turn!=null && r.turn<p.turn;
   if(r.box && (r.q<=p.quiet||thin)){
     const notes=[];
@@ -31,7 +36,7 @@ function evaluate(r,p=defaults){
     hits.B='此前10日未触发放量门槛，今日放量 '+r.mult.toFixed(2)+' 倍并站上20日线';
   if(r.rising && coupled(r) && r.q5<=p.quiet && r.five>=p.five)
     hits.C='5日均量为此前20日的 '+r.five.toFixed(2)+' 倍，20日线向上';
-  const br=r.breaks.find(x=>low(x) && x.mult>=p.mult && x.quiet<=p.quiet);
+  const br=breakout(r,p);
   if(br?.held)hits.D=br.days+' 个交易日前突破，缩量回踩 '+br.line.toFixed(2)+' 元平台';
   return hits;
 }
@@ -53,23 +58,40 @@ function rate(r,hits,p=defaults){
   add('价格位置',12,scale(r.pos,40,0),...[120,250,500,750].map(n=>scale(x['rank'+n],65,0)));
   add('调整深度与时间',8,scale(r.dd,25,65),scale(r.age,60,400));
   add('筑底稳定性',15,scale(x.lift,-5,4),scale(x.contraction,1.4,.55),scale(x.spread,16,2));
-  const quiet=hits.B?r.q1:hits.C?r.q5:r.q;
-  add('成交量结构',15,scale(quiet,1.1,.3),scale(x.upShare,30,65));
-  const quality={};
+  const quality={},quiet={A:r.q,B:r.q1,C:r.q5};
   if(hits.A)quality.A=scale(100*(Math.max(...c)/Math.min(...c)-1),25,4);
   if(hits.B)quality.B=scale(r.mult/Math.max(1,r.previous),1,3);
   if(hits.C)quality.C=scale(r.five,1,2.2);
   if(hits.D){
-    const b=r.breaks.find(t=>t.pos<=p.pos+1e-8&&t.dd>=p.dd-1e-8&&t.age>=p.age&&t.reb<=p.reb+1e-8&&t.mult>=p.mult&&t.quiet<=p.quiet);
+    const b=breakout(r,p);
+    quiet.D=b.quiet;
     quality.D=avg([scale(Math.abs(r.price/b.line-1),.035,0),scale(v.at(-1)/v.at(-1-b.days),.6,.15)]);
   }
-  add('形态质量',15,Math.max(...Object.values(quality)));
+  const best=Object.keys(quality).sort((a,b)=>quality[b]-quality[a])[0];
+  add('成交量结构',15,scale(quiet[best],1.1,.3),scale(x.upShare,30,65));
+  add('形态质量',15,quality[best]);
   add('相对沪深300',15,scale(x.excess20,-8,8),scale(x.excess60,-15,15));
   add('趋势改善',10,scale(x.slope,-8,4),scale(100*(r.price/ma(60)-1),-8,6),scale(100*(ma(5)/ma(20)-1),-4,4));
   add('市场环境',5,scale(x.market,0,2));
   add('上方空间',5,scale(x.resistance==null?null:100*(x.resistance/r.price-1),0,15));
   const max=parts.reduce((a,b)=>a+b.max,0);
   const score=Math.round(100*parts.reduce((a,b)=>a+(b.value??0),0)/max);
-  return {score,grade:grade(score),available:Math.round(max*10)/10,parts};
+  return {score,best:models[best],grade:grade(score),available:Math.round(max*10)/10,parts};
 }
-if(typeof module!=='undefined')module.exports={evaluate,defaults,rate,grade};
+function context(r){
+  const x=r.research||{};
+  const base=r.volumes.slice(-60,-20).sort((a,b)=>a-b);
+  const median=(base[19]+base[20])/2;
+  const dryDays=r.volumes.slice(-20).filter(v=>v<median).length;
+  let trend='待核实';
+  if([x.slope,x.longSlope,x.lift,x.ma60].every(Number.isFinite)){
+    if(x.slope<0&&x.longSlope<0&&r.price<x.ma60)trend='中长期下行';
+    else if(x.lift>=0&&x.slope>=0&&r.price>=x.ma60)trend='低点企稳';
+    else trend='趋势分化';
+  }
+  const room=x.resistance>r.price?100*(x.resistance/r.price-1):null;
+  const distance=x.support>0&&x.support<r.price?100*(1-x.support/r.price):null;
+  const source=r.provider==='sina'?'新浪前复权':'腾讯前复权';
+  return {trend,dryDays,room,distance,source};
+}
+if(typeof module!=='undefined')module.exports={evaluate,defaults,rate,grade,context};

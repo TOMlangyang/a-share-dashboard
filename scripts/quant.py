@@ -1,6 +1,7 @@
 """Compute sufficient statistics for every stock in the UI's adjustable range."""
 import json
 import math
+from copy import deepcopy
 import os
 import sys
 import hashlib
@@ -102,6 +103,11 @@ def validate(obj):
     size=sum(stats.values())
     checked=sum(stats[k] for k in ('范围外','通过','归母净资产非正','财报待核验'))
     finance=checked-stats['范围外']
+    for prefix in ('6','0'):
+        done=sum(k.startswith(prefix) for k in obj.get('checked',[]))
+        todo=sum(r['code'].startswith(prefix) for r in obj.get('unknown',[]))
+        if done<500 or todo>.1*(done+todo):
+            raise ValueError(f'{prefix} 交易所覆盖不足，已查 {done} 待查 {todo}')
     if (size<2200 or checked<.60*size or stats['行情待核验']>.08*size
             or stats['财报待核验']>.1*finance or len(obj['rows'])!=stats['通过']
             or not obj['rows']):
@@ -113,11 +119,26 @@ def classify_price(source,code,day,local):
     if (date.fromisoformat(day)-date.fromisoformat(bars[0][0])).days<1095:
         raise Skip('上市不足三年')
     f=features(bars)
-    return ('候选',dict(code=code,name=name,**f)) if f else ('范围外',None)
+    return ('候选',dict(code=code,name=name,provider=getattr(source,'providers',{}).get(code,'tencent'),**f)) if f else ('范围外',None)
 
 
 def breakdown(exc):
     return type(exc).__name__+' '+str(exc).splitlines()[0][:90] if str(exc) else type(exc).__name__
+
+
+def balance(queue,done,seed):
+    # Bring the less-covered exchange up to parity, then alternate by fraction.
+    pools=[[k for k in queue if k.startswith(prefix)] for prefix in ('6','0')]
+    counts=[sum(k.startswith(prefix) for k in done) for prefix in ('6','0')]
+    totals=[counts[i]+len(pool) for i,pool in enumerate(pools)]
+    for pool in pools:
+        pool.sort(key=lambda k:hashlib.sha256((seed+k).encode()).digest())
+    ordered=[]
+    while pools[0] or pools[1]:
+        i=min((j for j in (0,1) if pools[j]),key=lambda j:counts[j]/totals[j])
+        ordered.append(pools[i].pop())
+        counts[i]+=1
+    return ordered
 
 
 def collect(source,day,names,previous,deadline,refresh=False):
@@ -125,6 +146,12 @@ def collect(source,day,names,previous,deadline,refresh=False):
     errors=Counter()
     prior={r['code']:r for r in (previous or {}).get('rows',[])}
     known=set((previous or {}).get('checked',[]))
+    nonpositive=set((previous or {}).get('nonpositive',[]))
+
+    def reuse(k):
+        if k in prior:
+            return '通过',deepcopy(prior[k])
+        return ('归母净资产非正' if k in nonpositive else '范围外'),None
     cached=[]
     queue=[]
 
@@ -136,7 +163,7 @@ def collect(source,day,names,previous,deadline,refresh=False):
         if risk_name(name,k):
             results[k]=('风险警示或退市',None)
         elif k in known and not refresh:
-            results[k]=('通过',prior[k]) if k in prior else ('范围外',None)
+            results[k]=reuse(k)
         elif (source.root/'quotes'/(k+'.json.gz')).exists():
             cached.append(k)
         else:
@@ -162,12 +189,20 @@ def collect(source,day,names,previous,deadline,refresh=False):
 
     # Spread new history requests across both exchanges and rotate failed names.
     seed=now().strftime('%Y%m%d%H%M')
-    queue.sort(key=lambda k:hashlib.sha256((seed+k).encode()).digest())
+    queue=balance(queue,results,seed)
     for i in range(0,len(queue),10):
-        if time.monotonic()>=deadline or 'web.ifzq.gtimg.cn' in source.blocked:
+        if time.monotonic()>=deadline:
             break
         failed=0
-        for k in queue[i:i+10]:
+        batch=queue[i:i+10]
+        if getattr(source,'primary_errors',0)>=2 or 'web.ifzq.gtimg.cn' in source.blocked:
+            try:
+                source.load_closes(batch)
+            except Exception as exc:
+                errors['备用收盘核验 '+breakdown(exc)]+=1
+        for k in batch:
+            if time.monotonic()>=deadline:
+                break
             try:
                 results[k]=classify_price(source,k,day,False)
             except Skip as exc:
@@ -211,14 +246,16 @@ def collect(source,day,names,previous,deadline,refresh=False):
     # A same-day outage must not undo a successful, verified observation.
     for k in known.intersection(results):
         if results[k][0].endswith('待核验'):
-            results[k]=('通过',prior[k]) if k in prior else ('范围外',None)
+            results[k]=reuse(k)
     print('异常汇总',errors.most_common(12))
     stats=Counter(status for status,_ in results.values())
     rows=[r for status,r in results.values() if status=='通过']
     unknown=[r for status,r in results.values() if status.endswith('待核验')]
     checked=[k for k,(status,_) in results.items() if status in ('通过','归母净资产非正','范围外')]
     print('核验统计',dict(stats),'有效',len(checked),'待查',len(unknown))
-    return dict(schema=1,date=day,updated=now().isoformat(timespec='minutes'),
+    rejected=[k for k,(status,_) in results.items() if status=='归母净资产非正']
+    print('分市场有效',Counter(k[0] for k in checked),'行情源',Counter(r.get('provider','tencent') for r in rows))
+    return dict(schema=1,date=day,nonpositive=rejected,updated=now().isoformat(timespec='minutes'),
                 stats=stats,rows=rows,unknown=unknown,checked=checked)
 
 
@@ -228,11 +265,31 @@ def check_partial(obj):
     checked=set(obj['checked'])
     codes={r['code'] for r in obj['rows']}
     stats=Counter(obj['stats'])
+    unknown=[r['code'] for r in obj['unknown']]
+    rejected=set(obj.get('nonpositive',[]))
+    if (len(checked)!=len(obj['checked']) or len(unknown)!=len(set(unknown))
+            or not rejected.issubset(checked) or rejected.intersection(codes)
+            or len(checked)!=sum(stats[k] for k in ('通过','范围外','归母净资产非正'))
+            or len(unknown)!=stats['行情待核验']+stats['财报待核验']):
+        raise ValueError('快照分类或统计不一致')
     if (day.isoformat()!=obj['date'] or obj['schema']!=1 or sum(stats.values())<2200
             or len(checked)<100 or not codes or len(codes)!=len(obj['rows'])
             or len(codes)!=stats['通过'] or not codes.issubset(checked)
             or any(r['code'] in checked for r in obj['unknown'])):
         raise ValueError('有效样本不足，保留旧数据')
+
+
+def changed(previous,result):
+    for key in ('stats','partial','rechecked'):
+        if previous.get(key)!=result.get(key):
+            return True
+    for key in ('nonpositive','checked'):
+        if set(previous.get(key,[]))!=set(result.get(key,[])):
+            return True
+    for key in ('rows','unknown'):
+        if {r['code']:r for r in previous[key]}!={r['code']:r for r in result[key]}:
+            return True
+    return False
 
 
 def scan():
@@ -260,7 +317,7 @@ def scan():
     refresh=bool(previous and clock.strftime('%H:%M')>='16:31'
                  and not previous.get('rechecked'))
     if (previous and not refresh and not previous['unknown'] and scheduled
-            and all((r.get('industry') or r.get('themes')) and 'excess60' in r.get('research',{})
+            and all(r.get('industry') and 'excess60' in r.get('research',{})
                     for r in previous['rows'])):
         print('当日已完成')
         return
@@ -269,7 +326,7 @@ def scan():
     emit('started')
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
-    deadline=time.monotonic()+(40 if quick and warm else 14*60)
+    deadline=time.monotonic()+(85 if quick and warm else 14*60)
     try:
         prices=market_context(source,day)
     except Exception:
@@ -285,7 +342,7 @@ def scan():
             raise
         result['partial']=True
         print('数据仍不完整，仅发布已核验的部分样本')
-    if previous and not refresh and previous.get('partial')==result.get('partial') and len(previous['unknown'])<=len(result['unknown']) and set(previous['checked'])==set(result['checked']) and previous['rows']==result['rows']:
+    if previous and not refresh and not changed(previous,result):
         print('没有新增核验结果')
         return
     save(OUT/'day.json',result)
@@ -306,7 +363,8 @@ def publish():
             raise ValueError('当日已有正式快照')
         if preview.exists():
             old=json.loads(preview.read_text())
-            if old['date']>day or (old['date']==day and len(old['unknown'])<len(obj['unknown'])):
+            if old['date']>day or (old['date']==day and (len(old['unknown'])<len(obj['unknown'])
+                    or {x['code'] for x in obj['unknown']}.intersection(old['checked']))):
                 raise ValueError('保留更完整的快照')
         save(preview,obj)
         return
