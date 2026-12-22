@@ -162,8 +162,12 @@ def snapshots():
     for p in files:
         try:
             d = json.loads(p.read_text(encoding='utf-8'))
-            if d.get('status') == 'verified':
-                result.append({'date':d['date'], **d['summary']})
+            if d.get('status') == 'verified' and d.get('date') == p.stem:
+                row = {'date':d['date'], **d['summary']}
+                ups = d.get('stocks', {}).get('up')
+                if isinstance(ups, list) and len(ups) == row.get('up'):
+                    row['up_codes'] = sorted({x['code'] for x in ups if eligible(x['code'], x['name'])})
+                result.append(row)
         except (OSError, ValueError):
             continue
     return result
@@ -274,7 +278,14 @@ def run():
         atomic_json(latest_path,payload)
     else:
         LOG.info('历史数据 %s 已归档，主页继续显示 %s', day, latest_day)
-    atomic_json(DATA/'history_index.json',{'dates':[p['date'] for p in snapshots()], 'trend':snapshots()})
+    trend = snapshots()
+    index = {'dates':[p['date'] for p in trend], 'trend':trend}
+    if not os.environ.get('TRADE_DATE') and trend:
+        index['sessions'] = sorted({d.isoformat() for d in tradable_dates
+                                    if d.isoformat() >= trend[-1]['date']}, reverse=True)
+    elif (DATA/'history_index.json').exists():
+        index['sessions'] = json.loads((DATA/'history_index.json').read_text(encoding='utf-8')).get('sessions', [])
+    atomic_json(DATA/'history_index.json',index)
     LOG.info('数据更新成功：%s 涨停=%d 跌停=%d 炸板=%s',day,len(ups),len(downs),len(broken) if broken_df is not None else '缺失')
 
 
