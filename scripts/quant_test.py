@@ -2,7 +2,10 @@ import json
 import subprocess
 import unittest
 from datetime import date, timedelta
-from quant import inspect, features, validate
+from quant import collect, features, validate, check_partial
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from quant_market import parse_equity, merge_quotes, history, main_board, risk_name
 
 
@@ -47,17 +50,61 @@ class QuantTest(unittest.TestCase):
             parse_quote(payload,'sh600001',day)
 
     def test_repair(self):
-        from quant import retry_missing
-        from unittest.mock import patch
-        snap=dict(stats={'通过':1,'行情待核验':2},checked=['600001'],rows=[{'code':'600001'}],
-                  unknown=[dict(code=k,stage='行情待核验') for k in ['600002','600003']])
-        with patch('quant.inspect',return_value=('通过',dict(code='600002'))) as check:
-            r=retry_missing(snap,None,'2025-12-31',{'600002':'示例'})
-            self.assertEqual(check.call_count,1)
-            self.assertEqual(r['checked'],['600001','600002'])
-            self.assertEqual(r['stats']['行情待核验'],1)
-            self.assertEqual(r['unknown'][0]['code'],'600003')
-            self.assertIsNone(retry_missing(r,None,'2025-12-31',{}))
+        class Source:
+            blocked=set()
+            def quote(self,code,*args,**kwargs):
+                assert code=='600002'
+                return '模拟',fixture()
+            def fetch(self,url):
+                return {'result':{'data':[dict(SECURITY_CODE='600002',TOTAL_PARENT_EQUITY=10,
+                    NOTICE_DATE='2025-10-30',REPORT_DATE='2025-09-30',SECURITY_NAME_ABBR='模拟')]}}
+        prior=dict(checked=['600001'],rows=[{'code':'600001'}])
+        src=Source()
+        with TemporaryDirectory() as d:
+            src.root=Path(d)
+            result=collect(src,'2025-12-31',{'600001':'原有','600002':'模拟'},prior,float('inf'))
+            self.assertEqual(len(result['rows']),2)
+            self.assertEqual(result['unknown'],[])
+            self.assertEqual(result['checked'],['600001','600002'])
+
+    def test_partial(self):
+        import quant
+        keys=[str(i).zfill(6) for i in range(1,2201)]
+        with TemporaryDirectory() as d, patch.object(quant,'STORE',Path(d)/'store'), patch.object(quant,'OUT',Path(d)/'out'):
+            obj=dict(schema=1,date='2025-12-31',partial=True,stats={'通过':1,'范围外':99,'行情待核验':2100},
+                     checked=keys[:100],rows=[{'code':keys[0]}],unknown=[{'code':k} for k in keys[100:]])
+            check_partial(obj)
+            with self.assertRaises(ValueError):
+                validate(obj)
+            quant.save(quant.OUT/'day.json',obj)
+            quant.publish()
+            self.assertTrue((quant.STORE/'partial.json').exists())
+            self.assertFalse((quant.STORE/'index.json').exists())
+            formal=dict(obj,partial=False,stats={'通过':1,'范围外':2199},checked=keys,unknown=[])
+            quant.save(quant.OUT/'day.json',formal)
+            quant.publish()
+            self.assertFalse((quant.STORE/'partial.json').exists())
+            quant.save(quant.OUT/'day.json',obj)
+            with self.assertRaises(ValueError):
+                quant.publish()
+
+    def test_batch_close(self):
+        from quant_market import append_close,parse_batch,history
+        qt=['']*80
+        qt[1],qt[2],qt[3],qt[4],qt[5]='模拟','600001','10','9','9.5'
+        qt[6]=qt[36]='100'
+        qt[30],qt[33],qt[34]='20251231150100','10.1','9.3'
+        raw='v_sh600001="'+ '~'.join(qt)+'";'
+        q=parse_batch(raw)['sh600001']
+        obj={'data':{'sh600001':{'day':[['2025-12-30',9,9]]}}}
+        def append():
+            return append_close(obj,'sh600001',q,'2025-12-30','2025-12-31')
+        self.assertEqual(history(append(),'sh600001')[-1][0],'2025-12-31')
+        q[4]='8'
+        self.assertIsNone(append())
+        q[4]='9'
+        q[1]='XD模拟'
+        self.assertIsNone(append())
 
     def test_scope(self):
         self.assertTrue(all(main_board(c) for c in ['600000','000002','003001','605001']))
@@ -100,12 +147,6 @@ class QuantTest(unittest.TestCase):
         self.assertIsNone(merge_quotes(old,quote(800,830),'sym'))
 
     def test_fail_closed(self):
-        class Source:
-            def quote(self,*args):
-                return '示例',fixture()
-            def equity(self,*args):
-                raise ValueError('missing')
-        self.assertEqual(inspect(Source(),'2025-12-31','600001','示例')[0],'财报待核验')
         with self.assertRaises(ValueError):
             validate(dict(schema=1,date='2025-12-31',rows=[],stats={'行情待核验':3000}))
 

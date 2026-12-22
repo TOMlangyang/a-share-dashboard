@@ -3,6 +3,7 @@ import gzip
 import json
 import math
 import threading
+from urllib.parse import urlsplit
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -116,28 +117,38 @@ class Market:
         self.gap = gap
         self.lock = threading.Lock()
         self.next = 0
-        self.blocked = False
+        self.blocked = set()
+        self.closes = {}
+        self.prev_date = None
 
     def fetch(self, url):
-        for attempt in range(3):
+        host=urlsplit(url).hostname
+        for attempt in range(2):
             with self.lock:
-                if self.blocked:
+                if host in self.blocked:
                     raise RuntimeError('服务限流，已停止后续网络请求')
                 time.sleep(max(0,self.next-time.monotonic()))
                 self.next=time.monotonic()+self.gap
             try:
                 req=Request(url,headers={'User-Agent':'Mozilla/5.0'})
                 with urlopen(req,timeout=15) as f:
-                    return json.loads(f.read().decode('utf-8-sig'))
+                    raw=f.read()
+                    if host=='qt.gtimg.cn':
+                        return parse_batch(raw.decode('gb18030'))
+                    return json.loads(raw.decode('utf-8-sig'))
             except (OSError, ValueError) as exc:
                 if isinstance(exc,HTTPError) and exc.code in (403,429):
-                    self.blocked=True
+                    self.blocked.add(host)
                     raise RuntimeError('接口拒绝访问或限流，请稍后重试') from exc
-                if attempt==2:
+                if attempt==1:
                     raise
                 time.sleep(2**attempt)
 
-    def quote(self,code,day):
+    def load_closes(self,codes):
+        symbols=[symbol(k) for k in codes]
+        self.closes.update(self.fetch("https://qt.gtimg.cn/q="+','.join(symbols)))
+
+    def quote(self,code,day,local_only=False):
         sym=('sh' if code.startswith('6') else 'sz')+code
         # Match overlap including pre-adjusted OHLC. On a corporate action,
         # changed adjustment basis or a gap, download the full window.
@@ -151,15 +162,27 @@ class Market:
             except (OSError,ValueError,KeyError,TypeError,EOFError,IndexError):
                 old=None
         merged=None
-        if old:
+        if old and sym in self.closes:
+            merged=append_close(old,sym,self.closes[sym],self.prev_date,day)
+        if local_only and not merged:
+            raise LookupError('需回补历史')
+        if old and not merged:
             tail=self.fetch(QUOTE.format(sym,30))
             merged=merge_quotes(old,tail,sym)
         obj=merged or self.fetch(QUOTE.format(sym,800))
-        result=parse_quote(obj,sym,day)
+        # Cache short histories too, so new listings need not be downloaded daily.
+        try:
+            result=parse_quote(obj,sym,day)
+        except Skip as exc:
+            if str(exc)!='有效日线不足750根':
+                raise
+            result=None
         p.parent.mkdir(exist_ok=True,parents=True)
         tmp=p.with_suffix('.tmp')
         tmp.write_bytes(gzip.compress(json.dumps(obj).encode(),compresslevel=2))
         tmp.replace(p)
+        if result is None:
+            raise Skip('有效日线不足750根')
         return result
 
     def equity(self,code,day):
@@ -180,3 +203,73 @@ def merge_quotes(old,tail,sym):
         return None
     tail['data'][sym]['qfqday']=(before[:-len(overlap)]+after)[-800:]
     return tail
+
+
+def symbol(code):
+    return ('sh' if code.startswith('6') else 'sz')+code
+
+
+def parse_batch(raw):
+    result={}
+    for line in raw.splitlines():
+        key,sep,body=line.strip().partition('="')
+        if sep and key.startswith('v_') and body.endswith('";'):
+            qt=body[:-2].split('~')
+            if len(qt)>72 and key[2:]==symbol(qt[2]):
+                result[key[2:]]=qt
+    if not result:
+        raise ValueError('收盘批次无可用股票')
+    return result
+
+
+def append_close(old,sym,qt,previous,day):
+    """Append a confirmed next-session bar only on the same adjustment basis."""
+    try:
+        rows=history(old,sym)
+        if rows and rows[-1][0]==day:
+            rows=rows[:-1]
+        last=rows[-1]
+        if (last[0]!=previous or previous>=day or qt[2]!=sym[2:]
+                or qt[30][:8]!=day.replace('-','') or qt[30][8:14]<'150000'
+                or qt[1].strip().upper().startswith(('XR','XD','DR'))
+                or abs(float(last[2])-float(qt[4]))>.001
+                or abs(float(qt[6])-float(qt[36]))>2):
+            return None
+        if not 0<float(qt[34])<=float(qt[3])<=float(qt[33]) or float(qt[6])<=0:
+            return None
+        new=[day,qt[5],qt[3],qt[33],qt[34],qt[6]]
+        return {'data':{sym:{'qfqday':(rows+[new])[-800:],'qt':{sym:qt}}}}
+    except (IndexError,TypeError,KeyError,ValueError):
+        return None
+
+
+def finance_url(codes,day,kind):
+    if not 1<=len(codes)<=40 or not all(main_board(k) for k in codes):
+        raise ValueError('非法财报批次')
+    start=(date.fromisoformat(day)-timedelta(days=250)).isoformat()
+    items=','.join('%22'+k+'%22' for k in codes)
+    return ('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_'
+            +kind+'BALANCE&columns=SECURITY_CODE,SECURITY_NAME_ABBR,REPORT_DATE,NOTICE_DATE,TOTAL_PARENT_EQUITY'
+            '&filter=%28SECURITY_CODE%20in%20%28'+items+'%29%29%28REPORT_DATE%3E%3D%27'+start+
+            '%27%29&pageSize=300&sortColumns=REPORT_DATE&sortTypes=-1')
+
+
+def batch_equity(source,codes,day):
+    """Only use records for the requested securities and disclosed report dates."""
+    found={}
+    for kind in ('G','B','S','I'):
+        todo=[k for k in codes if k not in found]
+        if not todo:
+            break
+        try:
+            data=source.fetch(finance_url(todo,day,kind))
+            result=data.get('result') or {}
+            if int(result.get('pages') or 0)>1:
+                raise ValueError('财报返回多页')
+            rows=result.get('data') or []
+            for k in todo:
+                if any(r.get('SECURITY_CODE')==k for r in rows):
+                    found[k]=data
+        except (OSError,RuntimeError,ValueError,TypeError) as exc:
+            print('财报批次',kind,type(exc).__name__,str(exc)[:90])
+    return found

@@ -1,10 +1,8 @@
 name: 主板低位量价选股
 on:
   schedule:
-    # UTC -> 北京时间 15:01、15:06、15:16、15:46、16:16、18:00
-    - cron: '1,6,16,46 7 * * 1-5'
-    - cron: '16 8 * * 1-5'
-    - cron: '0 10 * * 1-5'
+    # Beijing 15:01 to 22:31, at half-hour intervals. Skip when complete.
+    - cron: '1,31 7-14 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
@@ -25,7 +23,7 @@ jobs:
   scan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 29
     outputs:
       fresh: ${{ steps.scan.outputs.fresh }}
     steps:
@@ -43,7 +41,7 @@ jobs:
           restore-keys: quotes-v1-
       - id: scan
         env:
-          QUANT_RECHECK: ${{ github.event.schedule == '16 8 * * 1-5' && 'yes' || 'no' }}
+          QUANT_BOOTSTRAP: ${{ github.event_name == 'push' && 'yes' || 'no' }}
         run: python -u scripts/quant.py
       - uses: actions/cache/save@v4
         if: always() && steps.scan.outputs.started == 'yes'

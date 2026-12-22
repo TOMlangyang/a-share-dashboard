@@ -93,7 +93,7 @@ function render(){
  el('prev').disabled=page===1; el('next').disabled=page===total;
  el('csv').disabled=el('txt').disabled=!visible.length;
  el('message').hidden=!!visible.length;
- if(current)el('message').textContent='当前条件下没有匹配的股票';
+ if(current)el('message').textContent=current.partial?'已核验样本暂无匹配，仍有股票待查。':'当前条件下没有匹配的股票';
 }
 el('cards').onclick=e=>{
  const k=e.target.closest('button')?.dataset.tab;
@@ -135,7 +135,7 @@ function download(kind){
  const payload=kind==='txt'?visible.map(r=>r.code).join('\r\n'):'\uFEFF'+csv.map(row=>row.map(safe).join(',')).join('\r\n');
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([payload],{type:'text/plain;charset=utf-8'}));
- a.download='主板选股_'+current.date+'_'+(tab||'全部')+el('change').value+'.'+kind;
+ a.download=(current.partial?'部分样本_':'主板选股_')+current.date+'_'+(tab||'全部')+el('change').value+'.'+kind;
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 el('txt').onclick=()=>download('txt'); el('csv').onclick=()=>download('csv');
@@ -152,26 +152,38 @@ async function load(requested){
  el('status').textContent='加载中…';el('coverage').textContent='';
  el('change').value='';el('message').textContent='正在读取快照…';recompute();
  try{
-   const days=await get('snapshots/index.json');
+   const [archive,preview]=await Promise.all([
+     get('snapshots/index.json').catch(()=>[]),
+     get('snapshots/partial.json').catch(()=>null)
+   ]);
+   const days=Array.isArray(archive)?[...archive]:[];
+   const draft=preview?.partial===true && preview.schema===1 &&
+     /^\d{4}-\d{2}-\d{2}$/.test(preview.date) && preview.date>(days[0]||'') &&
+     Array.isArray(preview.checked) && Array.isArray(preview.rows) && Array.isArray(preview.unknown);
+   if(draft)days.unshift(preview.date);
    if(!days.length||!days.every(d=>/^\d{4}-\d\d-\d\d$/.test(d)))throw Error('归档索引异常');
    const day=days.includes(requested)?requested:days[0],last=days[days.indexOf(day)+1];
    const read=async d=>{
-     const obj=await get('snapshots/'+d+'.json');
+     const obj=draft&&preview.date===d?preview:await get('snapshots/'+d+'.json');
      if(obj.schema!==1||obj.date!==d||!Array.isArray(obj.rows)||!Array.isArray(obj.checked))throw Error('快照未通过核验');
      return obj;
    };
    const [snap,old,market]=await Promise.all([read(day),last?read(last).catch(()=>null):null,get('../history/'+day+'.json').catch(()=>get('../latest.json')).catch(()=>null)]);
    if(token!==seq)return;
-   el('dates').replaceChildren(...days.map(d=>new Option(d,d,false,d===day)));
+   el('dates').replaceChildren(...days.map(d=>new Option(d+(draft&&d===preview.date?' · 部分':''),d,false,d===day)));
    el('dates').disabled=false;
-   current=snap;prior=old;
+   current=snap;prior=snap.partial?null:old;
    if(market?.status==='verified'&&market.date===day){
      for(const [key,title] of Object.entries({up:'涨停',down:'跌停',broken:'炸板'}))
        for(const r of market.stocks[key]||[])events[r.code]=title;
    }
-   el('change').disabled=!old;
-   el('status').textContent=day+' · '+snap.checked.length+' 只有效覆盖 · '+(old?'对比 '+old.date:'暂无可比快照');
-   el('coverage').textContent='主板名单 '+Object.values(snap.stats).reduce((a,b)=>a+b,0)+' 只 · 待核验 '+snap.unknown.length+' 只 · 生成于 '+snap.updated.replace('T',' ')+'。'+(day!==days[0]?' 当前为历史快照。':'');
+   el('change').disabled=!prior;
+   const total=Object.values(snap.stats).reduce((a,b)=>a+b,0);
+   el('status').classList.toggle('partial',!!snap.partial);
+   el('status').textContent=snap.partial
+     ?day+' · 部分结果，尚未覆盖全市场 · 有效 '+snap.checked.length+' 只，待查 '+snap.unknown.length+' 只'
+     :day+' · 有效 '+snap.checked.length+' 只 · '+(prior?'对比 '+prior.date:'暂无可比快照');
+   el('coverage').textContent='主板 '+total+' 只 · 待核验 '+snap.unknown.length+' 只 · 更新 '+snap.updated.slice(0,16).replace('T',' ');
    recompute();
  }catch(err){
    if(token!==seq)return;

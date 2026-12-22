@@ -3,7 +3,9 @@ import json
 import math
 import os
 import sys
-from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import time
+from quant_market import parse_equity, batch_equity, history
 from datetime import date
 from pathlib import Path
 from collections import Counter
@@ -81,29 +83,6 @@ def features(bars):
                 breaks=breaks,closes=list(c[-60:]),volumes=list(v[-60:]))
 
 
-def inspect(source,day,code,name):
-    stage='行情'
-    try:
-        if risk_name(name,code):
-            raise Skip('风险警示或退市')
-        name,bars=source.quote(code,day)
-        if (date.fromisoformat(day)-date.fromisoformat(bars[0][0])).days<1095:
-            raise Skip('上市不足三年')
-        f=features(bars)
-        if not f:
-            return '范围外',None
-        stage='财报'
-        equity,period,notice=source.equity(code,day)
-        if equity<=0:
-            return '归母净资产非正',None
-        return '通过',dict(code=code,name=name,equity=round(equity/1e8,4),
-                          period=period,notice=notice,**f)
-    except Skip as e:
-        return str(e),None
-    except Exception as e:
-        return stage+'待核验',dict(code=code,name=name,error=type(e).__name__)
-
-
 def emit(k):
     if os.getenv('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:
@@ -129,98 +108,209 @@ def validate(obj):
         raise ValueError(f'覆盖不足，保留旧快照 {stats}')
 
 
-def retry_missing(previous, source, day, names):
-    """Only replace unresolved rows. A failed retry cannot drop a known stock."""
-    stats=Counter(previous['stats'])
-    pending=[]
-    for item in previous['unknown']:
-        code=item['code']
-        if code not in names:
-            pending.append(item)
-            continue
-        status,row=inspect(source,day,code,names[code])
-        if status.endswith('待核验'):
-            pending.append(item)
-            continue
-        stats[item['stage']]-=1
-        stats[status]+=1
-        if status in ('通过','归母净资产非正','范围外'):
-            previous['checked'].append(code)
-        if status=='通过':
-            previous['rows'].append(row)
-    if len(pending)==len(previous['unknown']):
-        return None
-    previous.update(stats=stats,unknown=pending,updated=now().isoformat(timespec='minutes'))
-    return previous
+def classify_price(source,code,day,local):
+    name,bars=source.quote(code,day,local_only=local)
+    if (date.fromisoformat(day)-date.fromisoformat(bars[0][0])).days<1095:
+        raise Skip('上市不足三年')
+    f=features(bars)
+    return ('候选',dict(code=code,name=name,**f)) if f else ('范围外',None)
+
+
+def breakdown(exc):
+    return type(exc).__name__+' '+str(exc).splitlines()[0][:90] if str(exc) else type(exc).__name__
+
+
+def collect(source,day,names,previous,deadline,refresh=False):
+    results={}
+    errors=Counter()
+    prior={r['code']:r for r in (previous or {}).get('rows',[])}
+    known=set((previous or {}).get('checked',[]))
+    cached=[]
+    queue=[]
+
+    def miss(k,stage,why):
+        errors[stage+' '+why]+=1
+        results[k]=(stage,dict(code=k,name=names[k],stage=stage))
+
+    for k,name in names.items():
+        if risk_name(name,k):
+            results[k]=('风险警示或退市',None)
+        elif k in known and not refresh:
+            results[k]=('通过',prior[k]) if k in prior else ('范围外',None)
+        elif (source.root/'quotes'/(k+'.json.gz')).exists():
+            cached.append(k)
+        else:
+            queue.append(k)
+
+    # Fast path for previous trading day. Re-use confirmed same-day cache on retries.
+    print(day,'同日复用',len(known),'历史缓存',len(cached),'缺少历史',len(queue))
+    for i in range(0,len(cached),50):
+        batch=cached[i:i+50]
+        if time.monotonic()<deadline:
+            try:
+                source.load_closes(batch)
+            except Exception as exc:
+                errors['收盘批次 '+breakdown(exc)]+=1
+        for k in batch:
+            try:
+                results[k]=classify_price(source,k,day,True)
+            except Skip as exc:
+                results[k]=(str(exc),None)
+            except Exception as exc:
+                errors['需要历史 '+breakdown(exc)]+=1
+                queue.append(k)
+
+    # Spread new history requests across both exchanges and rotate failed names.
+    seed=now().strftime('%Y%m%d%H%M')
+    queue.sort(key=lambda k:hashlib.sha256((seed+k).encode()).digest())
+    for i in range(0,len(queue),10):
+        if time.monotonic()>=deadline or 'web.ifzq.gtimg.cn' in source.blocked:
+            break
+        failed=0
+        for k in queue[i:i+10]:
+            try:
+                results[k]=classify_price(source,k,day,False)
+            except Skip as exc:
+                results[k]=(str(exc),None)
+            except Exception as exc:
+                failed+=1
+                miss(k,'行情待核验',breakdown(exc))
+        if i%100==0:
+            print('补历史',i+10,'/',len(queue),'异常',errors.most_common(3))
+        if failed>=8:
+            print('批次错误率偏高，暂停补历史，保留有效进度')
+            break
+    for k in queue:
+        if k not in results:
+            miss(k,'行情待核验','尚未获取历史')
+
+    candidates=[k for k,(status,_) in results.items() if status=='候选']
+    print('财报待查',len(candidates))
+    fallback=12
+    for i in range(0,len(candidates),40):
+        batch=candidates[i:i+40]
+        reports=batch_equity(source,batch,day)
+        for k in batch:
+            try:
+                if k in reports:
+                    value,period,notice=parse_equity(reports[k],k,day)
+                elif fallback>0:
+                    fallback-=1
+                    value,period,notice=source.equity(k,day)
+                else:
+                    raise ValueError('批量财报缺项')
+                if value<=0:
+                    raise Skip('归母净资产非正')
+                row=results[k][1]
+                row.update(equity=round(value/1e8,4),period=period,notice=notice)
+                results[k]=('通过',row)
+            except Skip as exc:
+                results[k]=(str(exc),None)
+            except Exception as exc:
+                miss(k,'财报待核验',breakdown(exc))
+    # A same-day outage must not undo a successful, verified observation.
+    for k in known.intersection(results):
+        if results[k][0].endswith('待核验'):
+            results[k]=('通过',prior[k]) if k in prior else ('范围外',None)
+    print('异常汇总',errors.most_common(12))
+    stats=Counter(status for status,_ in results.values())
+    rows=[r for status,r in results.values() if status=='通过']
+    unknown=[r for status,r in results.values() if status.endswith('待核验')]
+    checked=[k for k,(status,_) in results.items() if status in ('通过','归母净资产非正','范围外')]
+    print('核验统计',dict(stats),'有效',len(checked),'待查',len(unknown))
+    return dict(schema=1,date=day,updated=now().isoformat(timespec='minutes'),
+                stats=stats,rows=rows,unknown=unknown,checked=checked)
+
+
+def check_partial(obj):
+    # A preview never enters the archive or replaces a validated daily snapshot.
+    day=date.fromisoformat(obj['date'])
+    checked=set(obj['checked'])
+    codes={r['code'] for r in obj['rows']}
+    stats=Counter(obj['stats'])
+    if (day.isoformat()!=obj['date'] or obj['schema']!=1 or sum(stats.values())<2200
+            or len(checked)<100 or not codes or len(codes)!=len(obj['rows'])
+            or len(codes)!=stats['通过'] or not codes.issubset(checked)
+            or any(r['code'] in checked for r in obj['unknown'])):
+        raise ValueError('有效样本不足，保留旧数据')
 
 
 def scan():
-    recheck=os.getenv('QUANT_RECHECK')=='yes'
-    scheduled=os.getenv('GITHUB_EVENT_NAME')=='schedule'
-    source=Market('.qcache',.5,refresh=recheck)
     clock=now()
-    day=trade_day(source.fetch(QUOTE.format('sh000001',5)),clock)
-    if clock.date().isoformat()!=day and os.getenv('GITHUB_EVENT_NAME')=='schedule':
-        if clock.date().weekday()<5 and not (STORE/(day+'.json')).exists():
-            raise RuntimeError('当日行情未就绪，请核对交易日')
-        print('指数日期未切换，跳过',day)
+    scheduled=os.getenv('GITHUB_EVENT_NAME')=='schedule'
+    quick=os.getenv('QUANT_BOOTSTRAP')=='yes'
+    source=Market('.qcache',.75)
+    idx=source.fetch(QUOTE.format('sh000001',5))
+    day=trade_day(idx,clock)
+    dates=history(idx,'sh000001')
+    source.prev_date=dates[-2][0]
+    if scheduled and clock.date().isoformat()!=day:
+        print('指数未更新或休市，跳过',day)
         return
     dest=STORE/(day+'.json')
-    # The initial scan can take over 30 minutes; scheduled runs are serialized.
-    if (scheduled or os.getenv('GITHUB_EVENT_NAME')=='push') and dest.exists() and not recheck:
-        previous=json.loads(dest.read_text())
-        if not previous['unknown']:
-            print('当日已完整，跳过补查',day)
-            return
-        print('仅补查待核验项',len(previous['unknown']))
-        result=retry_missing(previous,source,day,universe(source.fetch(LIST)))
-        if result:
-            validate(result)
-            save(OUT/'day.json',result)
-            emit('fresh')
+    preview=STORE/'partial.json'
+    previous=None
+    for path in (dest,preview):
+        if path.exists():
+            candidate=json.loads(path.read_text())
+            if candidate['date']==day:
+                previous=candidate
+                break
+    # Recheck once after 16:31, even if an intermediate retry was delayed.
+    refresh=bool(previous and clock.strftime('%H:%M')>='16:31'
+                 and not previous.get('rechecked'))
+    if previous and not refresh and not previous['unknown'] and scheduled:
+        print('当日已完成')
         return
+    source.refresh=refresh
     names=universe(source.fetch(LIST))
     emit('started')
-    rows,unknown,checked=[],[],[]
-    stats=Counter()
-    codes=sorted(names)
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        def job(k):
-            return inspect(source,day,k,names[k])
-        for start in range(0,len(codes),25):
-            for code,(status,row) in zip(codes[start:start+25],pool.map(job,codes[start:start+25])):
-                if status in ('范围外','通过','归母净资产非正'):
-                    checked.append(code)
-                stats[status]+=1
-                if status=='通过':
-                    rows.append(row)
-                elif row:
-                    unknown.append(dict(**row,stage=status))
-            if start%100==0:
-                print(day,sum(stats.values()),dict(stats))
-            if source.blocked or stats['行情待核验']>len(codes)*.08 or (start==0 and stats['行情待核验']>=24):
-                raise RuntimeError('行情服务异常，停止抓取')
-    result=dict(schema=1,date=day,updated=now().isoformat(timespec='minutes'),
-                stats=stats,rows=rows,unknown=unknown,checked=checked)
-    validate(result)
+    # A cold cache needs enough time to bootstrap a meaningful batch.
+    warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
+    deadline=time.monotonic()+(40 if quick and warm else 14*60)
+    result=collect(source,day,names,previous,deadline,refresh)
+    result['rechecked']=bool(refresh or (previous or {}).get('rechecked'))
+    check_partial(result)
+    try:
+        validate(result)
+    except ValueError:
+        if dest.exists():
+            raise
+        result['partial']=True
+        print('数据仍不完整，仅发布已核验的部分样本')
+    if previous and not refresh and previous.get('partial')==result.get('partial') and len(previous['unknown'])<=len(result['unknown']) and set(previous['checked'])==set(result['checked']):
+        print('没有新增核验结果')
+        return
     save(OUT/'day.json',result)
     emit('fresh')
 
 
 def publish():
     obj=json.loads((OUT/'day.json').read_text())
-    validate(obj)
+    check_partial(obj)
     day=obj['date']
     dates=sorted([p.stem for p in STORE.glob('????-??-??.json')],reverse=True)
     if dates and dates[0]>day:
         raise ValueError('拒绝用较旧数据覆盖')
     dest=STORE/(day+'.json')
+    preview=STORE/'partial.json'
+    if obj.get('partial'):
+        if dest.exists():
+            raise ValueError('当日已有正式快照')
+        if preview.exists():
+            old=json.loads(preview.read_text())
+            if old['date']>day or (old['date']==day and len(old['unknown'])<len(obj['unknown'])):
+                raise ValueError('保留更完整的快照')
+        save(preview,obj)
+        return
+    validate(obj)
     if dest.exists():
         prev=json.loads(dest.read_text())
         if (len(prev['unknown'])<len(obj['unknown']) or
                 {x['code'] for x in obj['unknown']}.intersection(prev['checked'])):
             raise ValueError('保留当日较完整的版本')
     save(dest,obj)
+    preview.unlink(missing_ok=True)
     dates=[day]+[d for d in dates if d!=day]
     for old in dates[60:]:
         (STORE/(old+'.json')).unlink()

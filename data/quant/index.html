@@ -45,6 +45,7 @@ dialog::backdrop{background:#2734464d;backdrop-filter:blur(4px)}
 .metrics{grid-template-columns:repeat(2,1fr);gap:8px}.metrics div,.why{border-radius:12px;padding:12px;background:#fff9}.metrics b{display:block;font-size:18px}.why{margin:9px 0}
 svg{display:block;width:100%;margin:10px 0 16px}
 @media(max-width:850px){.cards,#ranges{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{gap:9px}.cards button{padding:12px}.cards strong{font-size:26px}.cards b{font-size:14px}.cards em{padding:4px 8px;font-size:13px}.cards small{font-size:11px}.bar{padding:12px;gap:7px}.bar input{flex:1 0 145px;width:100%}main{padding:15px 12px 28px}header{margin-top:14px}.tools{gap:6px}input,button,select,a{padding:7px 10px}td,th{padding:10px}.brand{font-size:14px}dialog{padding:18px}}
+#status.partial{font-weight:600;color:#91471a;background:#fff3de;border-radius:10px;padding:7px 10px;margin:6px 0}
 </style>
 </head>
 <body>
@@ -55,7 +56,7 @@ svg{display:block;width:100%;margin:10px 0 16px}
 <div class="cards" id="cards"></div>
 <details class="panel"><summary>调整选股条件　<span id="preset">默认参数 · 本机保存</span></summary>
 <div id="ranges"></div><button id="reset">恢复默认</button>
-<p>拖动后按同一组参数重算所选日期与上一份快照。前四项约束全部模型。缩量比为近20日均量除以再往前120日均量。低换手仅用于 A，调至 0 关闭该分支。单日倍数作用于 B 和 D，五日倍数作用于 C。</p></details>
+</details>
 <section class="panel">
 <div class="bar"><button id="all" aria-pressed="true">全部</button><button id="multi">多模型</button>
 <select id="change" aria-label="信号变化"><option value="">全部变化</option><option>新增</option><option>延续</option><option>转组</option><option>移出</option></select>
@@ -65,17 +66,9 @@ svg{display:block;width:100%;margin:10px 0 16px}
 <footer><span id="summary"></span><div class="tools"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></footer>
 </section>
 <div class="notes">
-<details><summary>筛选规则与数据口径</summary>
-<p>沪深普通主板 A 股，排除 ST、退市标识与无成交证券。至少 750 根有效日线、覆盖 1095 天。归母净资产须为正，允许亏损，不按估值、市值筛选。低位按 750 日价格区间、高点回撤、距高点天数和距 250 日最低点的涨幅共同判断。</p>
-<p>A　近 60 日最高价不超过最低价的 1.25 倍，20 日线近 10 日变化在 ±3% 内，近 20 日低点较前 20 日低点下移不超过 3%，且缩量或低换手。</p>
-<p>B　前一日已缩量企稳，此前 10 日均未达到放量门槛。今日放量涨 1% 至 7%，收在日内区间上半部且站上 20 日线。</p>
-<p>C　5 日前已缩量企稳，5 日累计涨 2% 至 12%，至少 3 天上涨、至少 3 天成交量达到各自此前 20 日均量的 1.2 倍，5 日均量达到门槛，20 日线上行。</p>
-<p>D　最近一次低位放量突破此前 20 日最高价距今 3 至 15 日，突破前缩量，最高价回撤 3% 至 10%，量不超过突破日一半。收盘未跌破平台的 98%，今日收盘不超过平台的 103%。</p>
-<p>企稳指低点和 20 日线下移均不超过 3%。换手按当前流通股本估算。涨跌停标签仅匹配同日看板。新增、移出只比较两期均有有效数据的证券。移出行显示上期信号。</p>
-</details>
-<p id="coverage"></p><p>巨潮资讯 · 腾讯前复权日线 · 东方财富财报。交易日收盘后更新，数据可能延迟。只用于研究，信号不代表交易建议。</p>
+<p id="coverage"></p><p>沪深主板 · 前复权日线 · 换手率按流通股本估算</p>
 </div>
 </main>
 <dialog id="drawer"><div class="title"><h2 id="name"></h2><button id="close" aria-label="关闭">关闭 ×</button></div><div id="detail"></div></dialog>
-<script src="model.js"></script><script src="view.js"></script>
+<script src="model.js"></script><script src="view.js?v=2"></script>
 </body></html>
