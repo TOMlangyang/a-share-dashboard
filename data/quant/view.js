@@ -104,7 +104,7 @@ function render(){
  el('summary').textContent=current?(el('change').value==='移出'?'移出名单按上期 '+prior?.date+' 展示':'每页 20 只 · 点击股票查看依据'):'';
  el('page').textContent=page+' / '+total;
  el('prev').disabled=page===1; el('next').disabled=page===total;
- el('csv').disabled=el('txt').disabled=!visible.length;
+ el('csv').disabled=!visible.length;
  el('message').hidden=!!visible.length;
  if(current){
    const pending=tab==='J'?current.rows.filter(r=>r.limits?.j==='前60日待核验'&&low(r,params)):[];
@@ -159,7 +159,7 @@ el('list').onclick=e=>{
  el('drawer').showModal();
 };
 el('close').onclick=()=>el('drawer').close();
-function download(kind){
+function downloadCSV(){
  if(!visible.length)return;
  const safe=v=>'"'+String(typeof v==='string'&&/^[=+@-]/.test(v)?"'"+v:v??'').replaceAll('"','""')+'"';
  const fields={date:'数据日期',name:'名称',...columns,code:'代码',grade:'评级',available:'可用满分',industry:'细分行业',themes:'概念',boardDate:'板块采集日',signal:'模型',individual:'分模型评分',alerts:'量价提示',financeTags:'财务标签',preQuiet:'启动前缩量比',limitDays:'个股涨停核验天数',up30:'30日涨停',up60:'60日涨停',up120:'120日涨停',up250:'250日涨停',chain:'已知最高连板',lastUp:'距已知涨停日',lastDown:'距已知跌停日',best:'计分形态',source:'历史行情',reason:'依据'};
@@ -170,13 +170,13 @@ function download(kind){
    ...Object.keys(fields).map(k=>k==='reason'?Object.values(r.hits).join('；'):r[k]),
    ...Object.keys(researchFields).map(k=>r.research?.[k]),...Object.values(extra(r)),...r.parts.map(t=>t.value==null?null:Number(t.value.toFixed(2)))
  ])];
- const payload=kind==='txt'?visible.map(r=>r.code).join('\r\n'):'\uFEFF'+csv.map(row=>row.map(safe).join(',')).join('\r\n');
+ const payload='\uFEFF'+csv.map(row=>row.map(safe).join(',')).join('\r\n');
  const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob([payload],{type:'text/plain;charset=utf-8'}));
- a.download=(current.partial?'部分样本_':'主板选股_')+visible[0].date+'_'+(tab||'全部')+el('change').value+'.'+kind;
+ a.href=URL.createObjectURL(new Blob([payload],{type:'text/csv;charset=utf-8'}));
+ a.download=(current.partial?'部分样本_':'主板选股_')+visible[0].date+'_'+(tab||'全部')+el('change').value+'.csv';
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
-el('txt').onclick=()=>download('txt'); el('csv').onclick=()=>download('csv');
+el('csv').onclick=downloadCSV;
 
 async function get(url){
  const res=await fetch(url,{cache:'no-store'});

@@ -29,6 +29,13 @@ def signals(f,**params):
 
 
 class QuantTest(unittest.TestCase):
+    def test_export_controls(self):
+        html=Path('data/quant/index.html').read_text()
+        view=Path('data/quant/view.js').read_text()
+        self.assertIn('id="csv"',html)
+        self.assertNotIn('id="txt"',html)
+        self.assertNotIn("el('txt')",view)
+
     def test_close_guard(self):
         from datetime import datetime
         from quant_market import trade_day, parse_quote
