@@ -65,6 +65,9 @@ def warm(source,day,names,seconds):
     print('历史截止',day,'已有',len(known),'缺少',len(pending))
     consecutive=0
     queue=balance(pending,known,clock.isoformat(timespec='minutes'))
+    if not queue:
+        print('历史已齐，等候收盘核验')
+        return stats
     for code in queue:
         if time.monotonic()>=deadline or source.blocked:
             break
@@ -77,6 +80,10 @@ def warm(source,day,names,seconds):
             tmp.write_bytes(gzip.compress(json.dumps(obj,allow_nan=False).encode(),compresslevel=2))
             tmp.replace(path)
             stats['已补']+=1
+            if len(history(obj,symbol(code)))<749:
+                stats['短历史']+=1
+            if stats['已补']%100==0:
+                print('累计预存',stats['已补'],'剩余',len(pending)-stats['已补'])
             stats['沪' if code[0]=='6' else '深']+=1
             consecutive=0
         except Exception as exc:
@@ -101,6 +108,6 @@ if __name__=='__main__':
     if clock.strftime('%H:%M')<'14:50':
         source=Market('.qcache',1.25)
         day=cutoff(source.fetch(QUOTE.format('sh000001',8)),clock)
-        warm(source,day,universe(source.fetch(LIST)),75 if os.getenv('GITHUB_EVENT_NAME')=='push' else 10*60)
+        warm(source,day,universe(source.fetch(LIST)),4*60 if os.getenv('GITHUB_EVENT_NAME')=='push' else 10*60)
     else:
         print('已进入收盘时段，不与选股任务争用缓存')
