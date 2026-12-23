@@ -1,5 +1,6 @@
 """公告只作为核查线索。依据公告日、可见时间和证券代码，禁止提取未来公告。"""
 import re
+from http.client import HTTPException
 from datetime import datetime
 from quant_market import CN,main_board
 
@@ -54,7 +55,7 @@ def add_news(source,result,clock,previous=None):
                 break
             if not items:
                 break
-    except (OSError,ValueError,RuntimeError,KeyError,TypeError,AttributeError) as e:
+    except (HTTPException,OSError,ValueError,RuntimeError,KeyError,TypeError,AttributeError,IndexError,OverflowError) as e:
         print('公告待补',type(e).__name__)
     for row in result['rows']:
         if row['code'] in seen:

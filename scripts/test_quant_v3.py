@@ -22,6 +22,22 @@ class ResearchTest(unittest.TestCase):
         self.assertEqual(len(list(parse([item],'2026-12-23',stamp))),1)
         self.assertEqual(list(parse([dict(item,eiTime='2026-12-23 18:05:00')],'2026-12-23',stamp)),[])
 
+    def test_incomplete_announcement(self):
+        from http.client import IncompleteRead
+        from quant_news import add_news
+        from unittest.mock import Mock,patch
+        from quant_market import Market
+        source=Mock()
+        source.fetch.side_effect=IncompleteRead(b'{}',10)
+        result=dict(date='2026-12-23',rows=[dict(code='600001')])
+        add_news(source,result,datetime(2026,12,23,17,tzinfo=CN))
+        self.assertFalse(result['announcements']['complete'])
+        self.assertEqual(len(result['rows']),1)
+        with patch('quant_market.urlopen',side_effect=IncompleteRead(b'{}',10)) as fetch,patch('time.sleep'):
+            with self.assertRaises(OSError):
+                Market('test',0).fetch('https://example.com')
+            self.assertEqual(fetch.call_count,2)
+
     def test_volatility(self):
         self.assertEqual(structure([11]*25,[9]*25,[10]*25,[1]*25)['atr14'],2)
         self.assertNotIn('atr14',structure([11],[9],[10],[1]))

@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+from http.client import HTTPException
 import unicodedata
 from update_data import eligible, VALID_PREFIXES
 
@@ -189,6 +190,11 @@ class Market:
                     if host=='finance.sina.com.cn':
                         return decode_factors(raw,urlsplit(url).path.split('/')[-2])
                     return json.loads(raw.decode('utf-8-sig'))
+            except HTTPException as exc:
+                # IncompleteRead may contain truncated JSON. Never parse partial payloads.
+                if attempt==1:
+                    raise OSError('服务器传输中断') from exc
+                time.sleep(1)
             except (OSError, ValueError) as exc:
                 if isinstance(exc,HTTPError) and exc.code in (403,429):
                     self.blocked.add(host)
