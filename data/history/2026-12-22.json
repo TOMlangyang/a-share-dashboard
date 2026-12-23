@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "verified",
   "date": "2026-12-22",
-  "updated_at": "2026-12-23T07:44:56+08:00",
+  "updated_at": "2026-12-23T08:05:44+08:00",
   "market_scope": "仅沪深主板普通A股，排除全部ST/创业板/科创板/北交所/停牌等",
   "source": "AKShare/东方财富涨跌停池；可选财联社/开盘红市场原因",
   "notes": [
@@ -25,19 +25,19 @@
   },
   "sectors": [
     {
-      "name": "汽车零部",
-      "count": 6
+      "name": "食品饮料",
+      "count": 4
     },
     {
-      "name": "休闲食品",
+      "name": "机器人概念",
+      "count": 4
+    },
+    {
+      "name": "锂电池",
       "count": 2
     },
     {
-      "name": "农化制品",
-      "count": 2
-    },
-    {
-      "name": "调味发酵",
+      "name": "华为昇腾",
       "count": 2
     },
     {
@@ -45,7 +45,7 @@
       "count": 1
     },
     {
-      "name": "旅游及景",
+      "name": "旅游",
       "count": 1
     },
     {
@@ -53,63 +53,63 @@
       "count": 1
     },
     {
-      "name": "计算机设",
+      "name": "数据采集",
       "count": 1
     },
     {
-      "name": "房地产服",
+      "name": "物业服务",
       "count": 1
     },
     {
-      "name": "军工电子",
+      "name": "军工",
       "count": 1
     },
     {
-      "name": "燃气Ⅱ",
+      "name": "农药",
       "count": 1
     },
     {
-      "name": "橡胶",
+      "name": "滚珠丝杠",
       "count": 1
     },
     {
-      "name": "化学制药",
+      "name": "农机",
       "count": 1
     },
     {
-      "name": "家电零部",
+      "name": "智能驾驶",
       "count": 1
     },
     {
-      "name": "半导体",
+      "name": "创新药",
       "count": 1
     },
     {
-      "name": "炼化及贸",
+      "name": "半导体硅片",
       "count": 1
     },
     {
-      "name": "家居用品",
+      "name": "石油石化",
       "count": 1
     },
     {
-      "name": "金属新材",
+      "name": "芯片",
       "count": 1
     },
     {
-      "name": "其他电源",
+      "name": "稀土永磁",
       "count": 1
     },
     {
-      "name": "铁路公路",
+      "name": "核电",
       "count": 1
     },
     {
-      "name": "IT服务Ⅱ",
+      "name": "免税",
       "count": 1
     },
     {
-      "name": "电池",
+      "name": "化肥",
       "count": 1
     }
   ],
@@ -143,8 +143,11 @@
         "price": 4.09,
         "pct": 9.946236610412598,
         "industry": "旅游及景",
-        "sector": "旅游及景",
-        "themes": [],
+        "sector": "旅游",
+        "themes": [
+          "旅游",
+          "免税"
+        ],
         "streak": 3,
         "n_days": 3,
         "m_boards": 3,
@@ -154,9 +157,9 @@
         "seal_amount": 90975988.0,
         "turnover": 9.022632598876953,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "海南",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -187,8 +190,11 @@
         "price": 29.29,
         "pct": 9.98873519897461,
         "industry": "计算机设",
-        "sector": "计算机设",
-        "themes": [],
+        "sector": "数据采集",
+        "themes": [
+          "数据采集",
+          "AI眼镜"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -198,9 +204,9 @@
         "seal_amount": 6736700.0,
         "turnover": 6.015704154968262,
         "break_times": 7,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "机器人概念",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -209,8 +215,11 @@
         "price": 4.38,
         "pct": 10.050251007080078,
         "industry": "房地产服",
-        "sector": "房地产服",
-        "themes": [],
+        "sector": "物业服务",
+        "themes": [
+          "物业服务",
+          "地产链"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -220,9 +229,9 @@
         "seal_amount": 284123005.0,
         "turnover": 4.6203999519348145,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "地产链",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -231,8 +240,11 @@
         "price": 13.82,
         "pct": 10.03184700012207,
         "industry": "军工电子",
-        "sector": "军工电子",
-        "themes": [],
+        "sector": "军工",
+        "themes": [
+          "军工",
+          "数据链"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -242,9 +254,9 @@
         "seal_amount": 28597822.0,
         "turnover": 9.881789207458496,
         "break_times": 2,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "军工",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -253,8 +265,11 @@
         "price": 14.51,
         "pct": 10.00758171081543,
         "industry": "休闲食品",
-        "sector": "休闲食品",
-        "themes": [],
+        "sector": "食品饮料",
+        "themes": [
+          "食品饮料",
+          "文创产品"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -264,9 +279,9 @@
         "seal_amount": 32782443.0,
         "turnover": 7.8857645988464355,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "食品饮料",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -275,8 +290,11 @@
         "price": 6.06,
         "pct": 9.981851577758789,
         "industry": "农化制品",
-        "sector": "农化制品",
-        "themes": [],
+        "sector": "农药",
+        "themes": [
+          "农药",
+          "农业"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -286,9 +304,9 @@
         "seal_amount": 31374613.0,
         "turnover": 22.25290870666504,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "农业",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -297,8 +315,11 @@
         "price": 36.42,
         "pct": 9.996979713439941,
         "industry": "燃气Ⅱ",
-        "sector": "燃气Ⅱ",
-        "themes": [],
+        "sector": "滚珠丝杠",
+        "themes": [
+          "滚珠丝杠",
+          "机器人概念"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -308,9 +329,9 @@
         "seal_amount": 34158318.0,
         "turnover": 17.65807342529297,
         "break_times": 8,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "机器人概念",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -319,8 +340,11 @@
         "price": 39.45,
         "pct": 10.011154174804688,
         "industry": "橡胶",
-        "sector": "橡胶",
-        "themes": [],
+        "sector": "农机",
+        "themes": [
+          "农机",
+          "农业"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -330,9 +354,9 @@
         "seal_amount": 90231696.0,
         "turnover": 31.925411224365234,
         "break_times": 6,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "农业",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -341,8 +365,11 @@
         "price": 33.96,
         "pct": 10.00971794128418,
         "industry": "汽车零部",
-        "sector": "汽车零部",
-        "themes": [],
+        "sector": "智能驾驶",
+        "themes": [
+          "智能驾驶",
+          "汽车热管理"
+        ],
         "streak": 2,
         "n_days": 2,
         "m_boards": 2,
@@ -352,9 +379,9 @@
         "seal_amount": 64565261.0,
         "turnover": 26.42690658569336,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "智能驾驶",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -363,8 +390,11 @@
         "price": 4.94,
         "pct": 10.022271156311035,
         "industry": "化学制药",
-        "sector": "化学制药",
-        "themes": [],
+        "sector": "创新药",
+        "themes": [
+          "创新药",
+          "医美"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -374,9 +404,9 @@
         "seal_amount": 44478767.0,
         "turnover": 1.5305289030075073,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "创新药",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -385,8 +415,11 @@
         "price": 16.62,
         "pct": 9.99338150024414,
         "industry": "汽车零部",
-        "sector": "汽车零部",
-        "themes": [],
+        "sector": "机器人概念",
+        "themes": [
+          "机器人概念",
+          "算力"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -396,9 +429,9 @@
         "seal_amount": 61145279.0,
         "turnover": 3.636201858520508,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "机器人概念",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -407,8 +440,11 @@
         "price": 15.4,
         "pct": 10.0,
         "industry": "家电零部",
-        "sector": "家电零部",
-        "themes": [],
+        "sector": "机器人概念",
+        "themes": [
+          "机器人概念",
+          "汽车零部件"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -418,9 +454,9 @@
         "seal_amount": 46312420.0,
         "turnover": 1.8606146574020386,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "机器人概念",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -429,8 +465,11 @@
         "price": 29.02,
         "pct": 10.00758171081543,
         "industry": "半导体",
-        "sector": "半导体",
-        "themes": [],
+        "sector": "半导体硅片",
+        "themes": [
+          "半导体硅片",
+          "芯片"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -440,9 +479,9 @@
         "seal_amount": 4405236.0,
         "turnover": 24.364381790161133,
         "break_times": 4,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "芯片",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -451,8 +490,11 @@
         "price": 16.47,
         "pct": 10.020039558410645,
         "industry": "炼化及贸",
-        "sector": "炼化及贸",
-        "themes": [],
+        "sector": "石油石化",
+        "themes": [
+          "石油石化",
+          "医药"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -462,9 +504,9 @@
         "seal_amount": 90286893.0,
         "turnover": 5.396090030670166,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "石油石化",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -473,8 +515,11 @@
         "price": 8.01,
         "pct": 10.027472496032715,
         "industry": "汽车零部",
-        "sector": "汽车零部",
-        "themes": [],
+        "sector": "机器人概念",
+        "themes": [
+          "机器人概念",
+          "一体化压铸"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -484,9 +529,9 @@
         "seal_amount": 41047805.0,
         "turnover": 1.1375805139541626,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "机器人概念",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -495,8 +540,11 @@
         "price": 2.77,
         "pct": 9.920635223388672,
         "industry": "汽车零部",
-        "sector": "汽车零部",
-        "themes": [],
+        "sector": "锂电池",
+        "themes": [
+          "锂电池",
+          "汽车零部件"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -506,9 +554,9 @@
         "seal_amount": 11870962.0,
         "turnover": 2.078469753265381,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "锂电池",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -517,8 +565,11 @@
         "price": 22.87,
         "pct": 10.004810333251953,
         "industry": "汽车零部",
-        "sector": "汽车零部",
-        "themes": [],
+        "sector": "机器人概念",
+        "themes": [
+          "机器人概念",
+          "汽车零部件"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -528,9 +579,9 @@
         "seal_amount": 21721651.0,
         "turnover": 9.44333553314209,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "机器人概念",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -539,8 +590,11 @@
         "price": 10.13,
         "pct": 9.989142417907715,
         "industry": "休闲食品",
-        "sector": "休闲食品",
-        "themes": [],
+        "sector": "食品饮料",
+        "themes": [
+          "食品饮料",
+          "股权转让"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -550,9 +604,9 @@
         "seal_amount": 39924356.0,
         "turnover": 2.912407875061035,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "食品饮料",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -561,8 +615,11 @@
         "price": 9.12,
         "pct": 10.012063026428223,
         "industry": "家居用品",
-        "sector": "家居用品",
-        "themes": [],
+        "sector": "芯片",
+        "themes": [
+          "芯片",
+          "地产链"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -572,9 +629,9 @@
         "seal_amount": 53210640.0,
         "turnover": 7.488851547241211,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "芯片",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -583,8 +640,11 @@
         "price": 9.17,
         "pct": 9.952038764953613,
         "industry": "金属新材",
-        "sector": "金属新材",
-        "themes": [],
+        "sector": "稀土永磁",
+        "themes": [
+          "稀土永磁",
+          "机器人概念"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -594,9 +654,9 @@
         "seal_amount": 46518493.0,
         "turnover": 7.673409461975098,
         "break_times": 3,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "稀土永磁",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -605,8 +665,11 @@
         "price": 5.47,
         "pct": 10.060362815856934,
         "industry": "其他电源",
-        "sector": "其他电源",
-        "themes": [],
+        "sector": "核电",
+        "themes": [
+          "核电",
+          "可控核聚变"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -616,9 +679,9 @@
         "seal_amount": 21155225.0,
         "turnover": 5.759307384490967,
         "break_times": 1,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "核电",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -627,8 +690,11 @@
         "price": 13.37,
         "pct": 10.041152000427246,
         "industry": "铁路公路",
-        "sector": "铁路公路",
-        "themes": [],
+        "sector": "免税",
+        "themes": [
+          "免税",
+          "客运"
+        ],
         "streak": 1,
         "n_days": 3,
         "m_boards": 2,
@@ -638,9 +704,9 @@
         "seal_amount": 4465580.0,
         "turnover": 10.507719993591309,
         "break_times": 3,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "海南",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -649,8 +715,11 @@
         "price": 13.76,
         "pct": 9.992006301879883,
         "industry": "调味发酵",
-        "sector": "调味发酵",
-        "themes": [],
+        "sector": "食品饮料",
+        "themes": [
+          "食品饮料",
+          "零售"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -660,9 +729,9 @@
         "seal_amount": 35339078.0,
         "turnover": 15.3237943649292,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "食品饮料",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -671,8 +740,11 @@
         "price": 20.78,
         "pct": 10.005293846130371,
         "industry": "农化制品",
-        "sector": "农化制品",
-        "themes": [],
+        "sector": "化肥",
+        "themes": [
+          "化肥",
+          "农业"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -682,9 +754,9 @@
         "seal_amount": 30206057.0,
         "turnover": 16.436128616333008,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "农业",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -693,8 +765,11 @@
         "price": 12.93,
         "pct": 10.042552947998047,
         "industry": "IT服务Ⅱ",
-        "sector": "IT服务Ⅱ",
-        "themes": [],
+        "sector": "华为昇腾",
+        "themes": [
+          "华为昇腾",
+          "算力"
+        ],
         "streak": 1,
         "n_days": 3,
         "m_boards": 2,
@@ -704,9 +779,9 @@
         "seal_amount": 46589582.0,
         "turnover": 45.13349914550781,
         "break_times": 3,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "华为昇腾",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -715,8 +790,11 @@
         "price": 7.11,
         "pct": 10.061920166015625,
         "industry": "汽车零部",
-        "sector": "汽车零部",
-        "themes": [],
+        "sector": "华为昇腾",
+        "themes": [
+          "华为昇腾",
+          "华为概念"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -726,9 +804,9 @@
         "seal_amount": 65199411.0,
         "turnover": 14.610616683959961,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "华为昇腾",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -737,8 +815,11 @@
         "price": 28.4,
         "pct": 9.992254257202148,
         "industry": "调味发酵",
-        "sector": "调味发酵",
-        "themes": [],
+        "sector": "食品饮料",
+        "themes": [
+          "食品饮料",
+          "三季报增长"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -748,9 +829,9 @@
         "seal_amount": 3694840.0,
         "turnover": 5.349764823913574,
         "break_times": 4,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "食品饮料",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       },
       {
@@ -759,8 +840,11 @@
         "price": 16.39,
         "pct": 10.0,
         "industry": "电池",
-        "sector": "电池",
-        "themes": [],
+        "sector": "锂电池",
+        "themes": [
+          "锂电池",
+          "抖音小店"
+        ],
         "streak": 1,
         "n_days": 1,
         "m_boards": 1,
@@ -770,9 +854,9 @@
         "seal_amount": 24044130.0,
         "turnover": 4.749311923980713,
         "break_times": 0,
-        "reason": "暂无经独立核实的直接涨跌停原因",
-        "reason_level": "pending",
-        "reason_source": "",
+        "reason": "锂电池",
+        "reason_level": "market",
+        "reason_source": "财联社/开盘红（第三方市场归因）",
         "kind": "up"
       }
     ],
