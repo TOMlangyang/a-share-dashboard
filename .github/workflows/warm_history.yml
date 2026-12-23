@@ -1,44 +1,45 @@
-name: 开盘前初始化历史日线缓存
+name: 收盘前分批补齐主板历史
 on:
+  schedule:
+    # UTC. Beijing 06:12–14:12 on trading weekdays.
+    - cron: '12,42 22-23 * * 0-4'
+    - cron: '12,42 0-5 * * 1-5'
+    - cron: '12 6 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - '.github/workflows/warm_history.yml'
-
+      - 'scripts/warm_history.py'
 permissions:
   contents: read
-
 concurrency:
   group: quant-scan
   cancel-in-progress: false
-
 jobs:
   warm:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 152
+    timeout-minutes: 17
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python scripts/test_history_stage.py
       - uses: actions/cache/restore@v4
         with:
           path: .qcache
           key: quotes-v1-init-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: quotes-v1-
-      - name: 限速补齐最近收盘日的历史数据
-        run: |
-          for step in 1 2 3 4 5; do
-            python -u scripts/warm_history.py
-            if test -f stop-warm; then break; fi
-            sleep 20
-          done
+      - name: 仅缓存上一交易日及以前的日线
+        id: warm
+        run: python -u scripts/warm_history.py
       - uses: actions/cache/save@v4
-        if: always() && !cancelled()
+        if: steps.warm.outputs.fresh == 'yes'
         with:
           path: .qcache
           key: quotes-v1-init-${{ github.run_id }}-${{ github.run_attempt }}
