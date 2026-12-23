@@ -22,10 +22,9 @@ on:
       - 'scripts/**'
       - '.github/workflows/daily.yml'
   schedule:
-    - cron: '5,19,43 15 * * 1-5'
-      timezone: 'Asia/Shanghai'
-    - cron: '13 16,17,19 * * 1-5'
-      timezone: 'Asia/Shanghai'
+    # UTC, Beijing starts at 15:01
+    - cron: '1,7,15,28,43,55 7 * * 1-5'
+    - cron: '13,43 8-12 * * 1-5'
 
 permissions:
   contents: write

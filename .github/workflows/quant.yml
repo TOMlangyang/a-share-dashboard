@@ -1,8 +1,9 @@
 name: 主板低位量价选股
 on:
   schedule:
-    # Beijing 15:01 to 22:31, at half-hour intervals. Skip when complete.
-    - cron: '1,31 7-14 * * 1-5'
+    # Beijing 15:01 to 22:31, every 15 minutes initially. Skip when complete.
+    - cron: '1,16,31,46 7-9 * * 1-5'
+    - cron: '1,31 10-14 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
@@ -82,7 +83,7 @@ jobs:
           python scripts/quant.py --publish
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/quant/snapshots
+          git add data/quant/snapshots data/quant/stamp.json
           if ! git diff --cached --quiet; then
             git commit -m 'data: update main-board signals'
             git pull --rebase origin main

@@ -186,7 +186,7 @@ def run():
     now = datetime.now(TZ)
     # 首次安装和盘前部署也应该显示最近一个已收盘交易日，不使用演示样本。
     # 显式 TRADE_DATE 可用于历史回补，但禁止使用未来或未收盘的数据。
-    cutoff = now.date() if now.time() >= time(15,5) else now.date() - timedelta(days=1)
+    cutoff = now.date() if now.time() >= time(15,1) else now.date() - timedelta(days=1)
     if os.environ.get('TRADE_DATE'):
         day = date.fromisoformat(os.environ['TRADE_DATE'])
         if day > cutoff:

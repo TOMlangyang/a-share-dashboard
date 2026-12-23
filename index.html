@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#f3ede8" />
-  <title>A股主板 · 涨跌停观察站</title>
+  <title>A股主板 · 涨跌停</title>
   <style>
 
 :root{
@@ -196,7 +196,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
 <body>
 <div class="app">
   <aside class="sidebar">
-    <div class="brand"><div class="mark">势</div><div><b>市场观测站</b></div></div>
+    <div class="brand"><div class="mark">势</div><div><b>A股主板</b></div></div>
     
     <button class="nav-item active" onclick="document.getElementById('overview').scrollIntoView()"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>市场总览</span></button>
     <button class="nav-item" onclick="document.getElementById('panorama').scrollIntoView()"><svg viewBox="0 0 24 24"><path d="M4 3h16v18H4zM8 8h8M8 12h8M8 16h5"/></svg><span>全景复盘</span></button>
@@ -434,6 +434,20 @@ $('historyLookup').addEventListener('click',()=>loadData(true,$('historyDate').v
 $('historyDate').value=beijingToday();
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 render();loadData();loadHistory();
+async function checkClose(){
+ const hour=(new Date().getUTCHours()+8)%24;
+ if(document.hidden||hour<15||selectedArchive!=='latest'||document.querySelector('dialog[open]')||$('historyDate').value!==DATA.date)return;
+ try{
+  const r=await fetch('data/latest.json?v='+Date.now(),{cache:'no-store'});
+  if(!r.ok)return;
+  const d=await r.json();
+  if(d.status==='verified'&&selectedArchive==='latest'&&$('historyDate').value===DATA.date&&d.updated_at>DATA.updated_at&&d.date>=DATA.date){
+    DATA=d;$('historyDate').value=d.date;loadReview(d);render();loadHistory();
+  }
+ }catch{}
+}
+setInterval(checkClose,60000);
+document.addEventListener('visibilitychange',checkClose);
 </script>
 </body>
 </html>

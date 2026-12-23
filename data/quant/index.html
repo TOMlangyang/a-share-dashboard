@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>量化选股 · 市场观测站</title>
+<title>量化选股</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#303946;--muted:#626976;--line:#81736727;--blue:#455f80;--glass:#ffffff88}
@@ -85,7 +85,7 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
 </head>
 <body>
 <main>
-<nav><div class="brand"><b>势</b>市场观测站</div><a href="../../index.html">← 涨跌停看板</a></nav>
+<nav><div class="brand"><b>势</b>A股主板</div><a href="../../index.html">← 涨跌停看板</a></nav>
 <header><div><h1>主板量化选股</h1><p id="status" class="sub" role="status">正在获取已发布的选股快照…</p></div>
 <div class="tools"><select id="dates" aria-label="选股日期" disabled><option>最近交易日</option></select><button id="refresh">刷新</button><button id="csv" class="primary" disabled>导出 CSV</button></div></header>
 <section id="breadth" class="panel" hidden></section>
@@ -120,5 +120,5 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
 </div>
 </main>
 <dialog id="drawer"><div class="title"><h2 id="name"></h2><button id="close" aria-label="关闭">关闭 ×</button></div><div id="detail"></div></dialog>
-<script src="model.js?v=20"></script><script src="view.js?v=20"></script>
+<script src="model.js?v=20"></script><script src="view.js?v=21"></script>
 </body></html>

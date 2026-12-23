@@ -476,6 +476,7 @@ if __name__=='__main__':
         publish_marks()
         from quant_forward import freeze,track
         obj=json.loads((OUT/'day.json').read_text())
+        save(STORE.parent/'stamp.json',dict(date=obj['date'],updated=obj['updated']))
         freeze(obj,now(),STORE,os.getenv('GITHUB_RUN_ID','local'))
         if (OUT/'marks.json').exists():
             calendar=json.loads((OUT/'marks.json').read_text()).get('sessions',[])

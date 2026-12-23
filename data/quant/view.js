@@ -330,3 +330,14 @@ async function study(){
  }catch{root.textContent='新版复核数据暂不可用'}
 }
 study();
+
+async function checkPublished(){
+ if(document.hidden||el('drawer').open||el('dates').selectedIndex>0||(new Date().getUTCHours()+8)%24<15)return;
+ const snap=current;
+ try{
+  const data=await get('stamp.json?v='+Date.now());
+  if(current===snap&&!el('drawer').open&&el('dates').selectedIndex<=0&&(!snap||data.date>snap.date||(data.date===snap.date&&data.updated>snap.updated)))await load();
+ }catch{}
+}
+setInterval(checkPublished,60000);
+document.addEventListener('visibilitychange',checkPublished);
