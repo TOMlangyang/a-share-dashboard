@@ -25,17 +25,18 @@ def freeze(obj,stamp,root,source):
             preview.write_bytes(dest.read_bytes())
     if stamp.date().isoformat()==obj['date'] and stamp.strftime('%H:%M')<'16:31':
         return
-    js="""const {evaluate,rate,context}=require('./data/quant/model.js');
-    const rows=JSON.parse(require('fs').readFileSync(0,'utf8'));
+    js="""const {evaluate,rate,context,prepare}=require('./data/quant/model.js');
+    const snap=JSON.parse(require('fs').readFileSync(0,'utf8'));
+    prepare(snap);const rows=snap.rows;
     const signals=[];
     for(const r of rows){
       const h=evaluate(r),models=Object.keys(h).join('');
       if(!models)continue;
-      const {score,available,grade,baseScore,launchScore,tradeScore,stage,review}=rate(r,h);
-      signals.push({code:r.code,name:r.name,models,score,available,grade,baseScore,launchScore,tradeScore,stage,review,ratio:context(r).ratio,risk:context(r).risk});
+      const {score,available,grade,baseScore,launchScore,tradeScore,stage,review,pool,cycle,blocks}=rate(r,h);
+      signals.push({code:r.code,name:r.name,models,score,available,grade,baseScore,launchScore,tradeScore,stage,review,pool,cycle,blocks,ratio:context(r).ratio,risk:context(r).risk});
     }
     console.log(JSON.stringify(signals.sort((a,b)=>b.score-a.score||b.available-a.available||a.code.localeCompare(b.code))));"""
-    records=json.loads(subprocess.check_output(['node','-e',js],input=json.dumps(obj['rows'],allow_nan=False).encode()))
+    records=json.loads(subprocess.check_output(['node','-e',js],input=json.dumps(obj,allow_nan=False).encode()))
     entry=dict(date=obj['date'],snapshot=obj['updated'],asOf=stamp.isoformat(timespec='seconds'),
                source=source,model=hashlib.sha256(Path('data/quant/model.js').read_bytes()).hexdigest(),
                partial=bool(obj.get('partial')),checked=len(obj['checked']),pending=len(obj['unknown']),signals=records)

@@ -79,6 +79,7 @@ def technical(bars,opening=None):
         return avg(t,20,i) if None not in t[i-20:i] else None
     z=runs(c) if min(c)>0 else {}
     z.update(todayTurn=t[-1],sample=n)
+    z.update(structure(h,l,c,v))
     if n>=1250:
         z['rank1250']=rank(c[-1250:],price)
     for m in (5,10,20,30,60,120,250):
@@ -205,3 +206,26 @@ def technical(bars,opening=None):
     z['pressure']=min((x for x in levels if x>price),default=None)
     z['floor']=max((x for x in levels if x<price),default=None)
     return clean(z)
+
+def structure(h,l,c,v):
+    """Use only completed sessions and confirmed pivots."""
+    n=len(c)
+    z={}
+    if n>=15:
+        tr=[max(h[i]-l[i],abs(h[i]-c[i-1]),abs(l[i]-c[i-1])) for i in range(n-14,n)]
+        z['atr14']=fmean(tr)
+        tp=[(a+b+d)/3 for a,b,d in zip(h[-15:],l[-15:],c[-15:])]
+        flows=[(a-b,p*a) for a,b,p in zip(tp[1:],tp,v[-14:])]
+        gross=sum(m for delta,m in flows if delta)
+        if gross:
+            z['mfi14']=100*sum(m for delta,m in flows if delta>0)/gross
+    if n>=21:
+        z['cmf20']=sum(v[i]*(2*c[i]-l[i]-h[i])/(h[i]-l[i]) for i in range(-20,0) if h[i]>l[i])/sum(v[-20:])
+        z['obv20']=sum(v[i]*((c[i]>c[i-1])-(c[i]<c[i-1])) for i in range(-20,0))/sum(v[-20:])
+        z['high20']=max(h[-21:-1])
+        z['low20']=min(l[-21:-1])
+        z['pivotHigh']=sorted(set(h[i] for i in range(max(3,n-120),n-3)
+                                   if h[i]==max(h[i-3:i+4]) and h[i]>c[-1]))[:6]
+        z['pivotLow']=sorted(set(l[i] for i in range(max(3,n-120),n-3)
+                                  if l[i]==min(l[i-3:i+4]) and l[i]<c[-1]),reverse=True)[:6]
+    return z

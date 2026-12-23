@@ -317,7 +317,7 @@ def check_partial(obj):
 
 
 def changed(previous,result):
-    for key in ('stats','partial','rechecked','breadth','roster'):
+    for key in ('stats','partial','rechecked','breadth','roster','announcements'):
         if previous.get(key)!=result.get(key):
             return True
     for key in ('nonpositive','checked'):
@@ -373,7 +373,9 @@ def scan():
     emit('started')
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
-    deadline=time.monotonic()+((330 if previous and previous.get("unknown") else 180) if quick and warm else 13*60)
+    # Keep the first publication short. Subsequent runs spend the remaining budget filling missing history.
+    seconds=180 if warm and (not previous or not previous.get('unknown')) else 13*60
+    deadline=time.monotonic()+seconds
     try:
         prices=market_context(source,day)
     except Exception:
@@ -393,6 +395,8 @@ def scan():
                     break
     enrich(source,result,metadata,prices)
     enrich_lab(source,result,metadata,prices,wide)
+    from quant_news import add_news
+    add_news(source,result,now(),previous)
     result['rechecked']=bool(refresh or (previous or {}).get('rechecked'))
     check_partial(result)
     try:

@@ -215,7 +215,7 @@ class QuantTest(unittest.TestCase):
         const assert=require('assert'),r=JSON.parse(require('fs').readFileSync(0,'utf8'));
         const v=rate(r,{D:'测试'});
         assert.equal(v.parts.length,9);
-        assert.equal(v.parts.reduce((a,b)=>a+b.weight,0),300);
+        assert.equal(v.parts.reduce((a,b)=>a+b.weight,0),100);
         assert(v.score>=0&&v.score<=100);
         assert.equal(v.grade,grade(v.score));
         assert.deepEqual([90,89,80,70,60,59].map(grade),['S','A','A','B','C','D']);
@@ -318,8 +318,9 @@ class QuantTest(unittest.TestCase):
         const ctx=context(r);
         assert.equal(ctx.trend,'中长期下行');
         assert(ctx.dryDays>=0&&ctx.dryDays<=20);
-        assert.equal(ctx.room,null);
-        assert.equal(ctx.distance,null);
+        assert.equal(ctx.p1,12);assert(ctx.room>0);
+        assert.equal(context({...r,breaks:[],research:{}}).room,null);
+        assert.equal(ctx.s1,r.breaks[0].line);
         assert.equal(context({...r,provider:'sina'}).source,'新浪前复权')"""
         subprocess.run(['node','-e',src],input=json.dumps(f),text=True,check=True)
 

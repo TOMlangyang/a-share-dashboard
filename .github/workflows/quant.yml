@@ -1,9 +1,9 @@
 name: 主板低位量价选股
 on:
   schedule:
-    # Beijing 15:01 to 22:31, every 15 minutes initially. Skip when complete.
+    # Beijing 15:01 to 23:31, every 15 minutes initially. Skip when complete.
     - cron: '1,16,31,46 7-9 * * 1-5'
-    - cron: '1,31 10-14 * * 1-5'
+    - cron: '1,31 10-15 * * 1-5'
   workflow_dispatch:
   push:
     branches: [main]
@@ -36,6 +36,8 @@ jobs:
           python-version: '3.11'
       - run: python scripts/quant_test.py
       - run: python scripts/test_quant_research.py
+      - run: python scripts/test_quant_v3.py
+      - run: python scripts/test_portfolio_study.py
       - uses: actions/cache/restore@v4
         with:
           path: .qcache
