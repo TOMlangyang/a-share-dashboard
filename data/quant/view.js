@@ -106,7 +106,12 @@ function render(){
  el('prev').disabled=page===1; el('next').disabled=page===total;
  el('csv').disabled=el('txt').disabled=!visible.length;
  el('message').hidden=!!visible.length;
- if(current)el('message').textContent=tab==='J'&&!current.rows.some(r=>r.limits?.up60!=null)?'此前60个交易日的涨停记录不完整，暂无法确认首板。':current.partial?'已核验样本暂无匹配，仍有股票待查。':'当前条件下没有匹配的股票';
+ if(current){
+   const pending=tab==='J'?current.rows.filter(r=>r.limits?.j==='前60日待核验'&&low(r,params)):[];
+   const show=pending.length&&!el('search').value.trim()&&!el('change').value;
+   el('message').textContent=show?'首板前后记录不完整，前60日仍需核验。未计入的线索有 '+pending.slice(0,5).map(r=>r.code+' '+r.name).join('、')+(pending.length>5?' 等 '+pending.length+' 只':''):
+    tab==='J'&&!current.rows.some(r=>r.limits?.up60!=null)?'此前60个交易日的涨停记录不完整，暂无法确认首板。':current.partial?'已核验样本暂无匹配，仍有股票待查。':'当前条件下没有匹配的股票';
+ }
 }
 el('cards').onclick=e=>{
  const k=e.target.closest('button')?.dataset.tab;
@@ -157,7 +162,7 @@ el('close').onclick=()=>el('drawer').close();
 function download(kind){
  if(!visible.length)return;
  const safe=v=>'"'+String(typeof v==='string'&&/^[=+@-]/.test(v)?"'"+v:v??'').replaceAll('"','""')+'"';
- const fields={date:'数据日期',name:'名称',...columns,code:'代码',grade:'评级',available:'可用满分',industry:'细分行业',themes:'概念',boardDate:'板块采集日',signal:'模型',individual:'分模型评分',alerts:'量价提示',financeTags:'财务标签',preQuiet:'启动前缩量比',limitDays:'已核验涨停池天数',up30:'30日涨停',up60:'60日涨停',up120:'120日涨停',up250:'250日涨停',chain:'已知最高连板',lastUp:'距已知涨停日',lastDown:'距已知跌停日',best:'计分形态',source:'历史行情',reason:'依据'};
+ const fields={date:'数据日期',name:'名称',...columns,code:'代码',grade:'评级',available:'可用满分',industry:'细分行业',themes:'概念',boardDate:'板块采集日',signal:'模型',individual:'分模型评分',alerts:'量价提示',financeTags:'财务标签',preQuiet:'启动前缩量比',limitDays:'个股涨停核验天数',up30:'30日涨停',up60:'60日涨停',up120:'120日涨停',up250:'250日涨停',chain:'已知最高连板',lastUp:'距已知涨停日',lastDown:'距已知跌停日',best:'计分形态',source:'历史行情',reason:'依据'};
  const researchFields={rank120:'120日分位%',rank250:'250日分位%',rank500:'500日分位%',rank750:'750日分位%',runup:'前高前涨幅%',contraction:'波动率比',spread:'均线离散度%',lift:'低点抬升%',upShare:'上涨日量占比%',slope:'60日线变化%',longSlope:'250日线变化%',excess20:'20日超额百分点',excess60:'60日超额百分点',support:'支撑',resistance:'压力'};
  const extra=r=>Object.assign({},...detailGroups(r).map(g=>g[1]));
  const keys=Object.keys(extra(visible[0]));
@@ -231,7 +236,7 @@ async function load(requested){
        '<br><small>涨停池覆盖 '+esc(b.archives)+' / '+esc(b.sessions)+' 日 · 缺档留空 · 同行比较采用已核验样本</small>';
    }
    const sh=snap.checked.filter(code=>code.startsWith('6')).length;
-   el('coverage').textContent='主板 '+total+' 只 · 已核验沪 '+sh+' / 深 '+(snap.checked.length-sh)+' · 更新 '+snap.updated.slice(0,16).replace('T',' ');
+   el('coverage').textContent='主板 '+total+' 只 · 已核验沪 '+sh+' / 深 '+(snap.checked.length-sh)+(snap.roster?' · 沪 '+snap.roster['6']+' / 深 '+snap.roster['0']:'')+' · 更新 '+snap.updated.slice(0,16).replace('T',' ');
    recompute();
  }catch(err){
    if(token!==seq)return;
@@ -263,7 +268,7 @@ function detailGroups(r){
  '放量上涨日':x.upLoud,'放量下跌日':x.downLoud,'缩量下跌日':x.downDry,'最大量日涨幅':pc(x.peakChange),
  '上影占比':pc(x.upper),'下影占比':pc(x.lower),'有向实体占比':pc(x.body),'收盘位置':pc(x.closePos),
  '距最近倍量上涨日':x.spikeAge,'随后3日最低收盘表现':pc(x.hold3),'随后5日最低收盘表现':pc(x.hold5)}],
- ['涨跌停记录',{'可用涨停池天数':t.observed,'已知涨停次数':t.upCount,'近20日涨停':t.up20,'近30日涨停':t.up30,
+ ['涨跌停记录',{'个股涨停核验天数':t.observed,'涨停线索待查':t.pendingUp,'跌停线索待查':t.pendingDown,'已知涨停次数':t.upCount,'近20日涨停':t.up20,'近30日涨停':t.up30,
  '近60日涨停':t.up60,'近120日涨停':t.up120,'近250日涨停':t.up250,'已知最高连板数':t.chain,
  '距最近已知涨停':t.lastUp,'距最近已知跌停':t.lastDown,'近60日跌停':t.down60,'近60日炸板':t.broken60,
  '涨停后回撤':pc(t.pull),'回调量比':fmt(t.pullRatio),'首板核查':t.j}],

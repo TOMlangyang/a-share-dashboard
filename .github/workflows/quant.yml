@@ -96,5 +96,6 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      - run: sleep 10 # allow uploaded Pages artifact to appear in the index
       - id: deploy
         uses: actions/deploy-pages@v4

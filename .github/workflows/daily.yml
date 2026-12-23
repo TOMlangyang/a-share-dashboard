@@ -132,6 +132,9 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      - name: 等候 Pages 文件索引同步
+        if: steps.check.outputs.skip != 'true'
+        run: sleep 10
       - name: 发布 Pages
         if: steps.check.outputs.skip != 'true'
         id: deploy
@@ -140,3 +143,4 @@ jobs:
       - name: 报告抓取失败
         if: steps.ingest.outcome == 'failure'
         run: exit 1
+

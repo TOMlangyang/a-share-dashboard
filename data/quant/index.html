@@ -76,6 +76,7 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
  #breadth{font-size:12px;padding:9px 12px}
  .sector{width:clamp(90px,27vw,135px)}
 }
+#replay p{margin:10px 0}#replay a{display:inline-block;padding:6px 10px}#replay tr{cursor:default}#replay span{font-weight:400;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
@@ -96,10 +97,17 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
 <div id="message">加载中…</div>
 <footer><span id="summary"></span><div class="tools"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></footer>
 </section>
+<details class="panel" id="replay"><summary>历史回测　<span>五年抽样 · A–D 量价条件</span></summary>
+<p>2021-12-23 至 2026-12-22　固定抽取 100 个主板代码，92 只有足够行情，7 只不足 750 日，1 个旧代码在测试期无交易。统计单位为单次信号，各期限分别去重。</p>
+<div class="scroll"><table aria-label="历史信号收益"><thead><tr><th>持有期</th><th>可计算 / 总数</th><th>平均净收益</th><th>中位数</th><th>正收益占比</th><th>沪深300均值</th><th>最差单次</th></tr></thead><tbody><tr><td>5 日</td><td>452 / 457</td><td>0.38%</td><td>-0.27%</td><td>46.2%</td><td>0.02%</td><td>-14.13%</td></tr><tr><td>20 日</td><td>208 / 211</td><td>3.23%</td><td>0.78%</td><td>54.3%</td><td>0.32%</td><td>-16.26%</td></tr><tr><td>60 日</td><td>139 / 144</td><td>7.35%</td><td>1.04%</td><td>54.7%</td><td>0.81%</td><td>-24.91%</td></tr></tbody></table></div>
+<p>20 日组来自 64 只股票，剔除收益最高的一笔后均值为 2.68%。不同股票可能同期触发，单次平均收益不能当作组合收益或年化收益。</p>
+<p>信号次日开盘进入，第 N 日收盘退出，往返成本假设 0.20%。缺行情、交易端除权、开盘涨停、收盘跌停和未到期单列。原始抽样来自当期巨潮名单，有幸存者偏差。未还原历年风险警示、财务和流通股本，A 仅测试缩量分支。未检验 E–N、评分排序或实时自定义参数。</p>
+<p><a href="replay/events.csv" download>下载逐笔明细 CSV</a></p>
+</details>
 <div class="notes">
 <p id="coverage"></p><p>沪深主板 · 前复权日线 · 换手率按流通股本估算</p>
 </div>
 </main>
 <dialog id="drawer"><div class="title"><h2 id="name"></h2><button id="close" aria-label="关闭">关闭 ×</button></div><div id="detail"></div></dialog>
-<script src="model.js?v=5"></script><script src="view.js?v=5"></script>
+<script src="model.js?v=5"></script><script src="view.js?v=6"></script>
 </body></html>

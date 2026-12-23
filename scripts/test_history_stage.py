@@ -1,7 +1,7 @@
 from datetime import datetime
 import unittest
 
-from warm_history import cutoff,stage
+from warm_history import cutoff,stage,fallback
 from quant_market import history,append_close
 
 
@@ -35,6 +35,17 @@ class StageTest(unittest.TestCase):
         self.assertEqual(history(append(),self.sym)[-1][0],self.today)
         self.qt[4]='9'
         self.assertIsNone(append())
+
+    def test_fallback(self):
+        class Feed:
+            def fetch(self,url):
+                if 'qfq.js' in url:
+                    return dict(total=1,data=[dict(d='2020-01-01',f='1')])
+                return [dict(day=d,open=10,close=10,high=11,low=9,volume=1000) for d in ('2026-12-22','2026-12-23')]
+        obj=fallback(Feed(),'600000',self.day,self.today)
+        self.assertEqual(obj['provider'],'sina')
+        self.assertEqual(history(obj,self.sym),[[self.day,10,10,11,9,10]])
+        self.assertNotIn('qt',obj['data'][self.sym])
 
     def test_wrong_code_and_missing(self):
         with self.assertRaises(ValueError):stage(self.obj,'600000','2026-12-21',self.today)

@@ -10,6 +10,8 @@ import time
 from urllib.error import HTTPError
 
 from quant import balance
+from quant_roster import current
+from quant_market import SINA_DAILY,SINA_FACTORS,adjusted_rows
 from quant_market import LIST, QUOTE, Market, Skip, now, risk_name, universe, history, symbol
 
 
@@ -53,6 +55,19 @@ def stage(obj,code,day,today):
     return {'staged':True,'provider':'tencent','data':{sym:{'qfqday':bars}}}
 
 
+def fallback(source,code,day,today):
+    sym=symbol(code)
+    daily=source.fetch(SINA_DAILY.format(sym))
+    if not daily or daily[-1]['day']>today:
+        raise ValueError('备用日期异常')
+    daily=[r for r in daily if r['day']<=day]
+    if not daily or daily[-1]['day']!=day:
+        raise ValueError('备用上次收盘缺失')
+    adj=source.fetch(SINA_FACTORS.format(sym))
+    bars=adjusted_rows(day,daily,adj)
+    return {'provider':'sina','staged':True,'data':{sym:{'qfqday':bars}}}
+
+
 def warm(source,day,names,seconds):
     known=[]
     pending=[]
@@ -63,6 +78,7 @@ def warm(source,day,names,seconds):
     deadline=time.monotonic()+min(seconds,max(0,14*3600+51*60-clock.hour*3600-clock.minute*60-clock.second))
     stats=Counter()
     print('历史截止',day,'已有',len(known),'缺少',len(pending))
+    primary=0
     consecutive=0
     queue=balance(pending,known,clock.isoformat(timespec='minutes'))
     if not queue:
@@ -72,8 +88,18 @@ def warm(source,day,names,seconds):
         if time.monotonic()>=deadline or source.blocked:
             break
         try:
-            data=source.fetch(QUOTE.format(symbol(code),800))
-            obj=stage(data,code,day,clock.date().isoformat())
+            obj=None
+            if primary<3:
+                try:
+                    data=source.fetch(QUOTE.format(symbol(code),800))
+                    obj=stage(data,code,day,clock.date().isoformat())
+                    primary=0
+                except (OSError,IndexError,ValueError,KeyError,TypeError):
+                    primary+=1
+                    stats['主源未取到']+=1
+            if obj is None:
+                obj=fallback(source,code,day,clock.date().isoformat())
+                stats['备用日线']+=1
             path=source.root/'quotes'/(code+'.json.gz')
             path.parent.mkdir(parents=True,exist_ok=True)
             tmp=path.with_suffix('.tmp')
@@ -108,6 +134,7 @@ if __name__=='__main__':
     if clock.strftime('%H:%M')<'14:50':
         source=Market('.qcache',1.25)
         day=cutoff(source.fetch(QUOTE.format('sh000001',8)),clock)
-        warm(source,day,universe(source.fetch(LIST)),4*60 if os.getenv('GITHUB_EVENT_NAME')=='push' else 10*60)
+        names,_=current(source,clock)
+        warm(source,day,names,10*60)
     else:
         print('已进入收盘时段，不与选股任务争用缓存')
