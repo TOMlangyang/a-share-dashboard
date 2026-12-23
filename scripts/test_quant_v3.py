@@ -37,6 +37,27 @@ class ResearchTest(unittest.TestCase):
             for name,expect in [('previews','first'),('observations','second')]:
                 self.assertEqual(json.loads((root/name/'2026-12-23.json').read_text())['snapshot'],expect)
 
+    def test_matured_cohort(self):
+        from quant_forward import track,hashlib
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            (root/'prices').mkdir()
+            (root/'observations').mkdir()
+            dates=['2026-12-'+str(i) for i in [14,15,16,17,18,21]]
+            obj=dict(date=dates[0],partial=False,asOf=dates[0]+'T16:35:00+08:00',
+                     model=hashlib.sha256(Path('data/quant/model.js').read_bytes()).hexdigest(),
+                     signals=[dict(code='600001',pool='交易候选')])
+            (root/'observations'/(dates[0]+'.json')).write_text(json.dumps(obj))
+            for day in dates[1:]:
+                x=dict(date=day,marks={'600001':[10,10,10,11,9]})
+                (root/'prices'/(day+'.json')).write_text(json.dumps(x))
+            track(root,dates)
+            a=json.loads((root/'forward.json').read_text())
+            self.assertEqual(a['formal'],1)
+            self.assertEqual(len(a['rows']),1)
+            self.assertAlmostEqual(a['rows'][0]['mean'],-.002)
+            self.assertEqual(a['rows'][0]['high'],0)
+
     def test_gate(self):
         js="""const m=require('./data/quant/model.js'), assert=require('assert');
         const x={atr14:.2,ma20:9.5,support:9.8,resistance:11,pressure:12,market:2,regime:'强势',

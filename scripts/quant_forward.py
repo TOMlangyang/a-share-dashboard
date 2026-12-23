@@ -77,10 +77,67 @@ def track(root,calendar):
             for t in dates:
                 if t not in cache:
                     cache[t]=load_marks(root/'prices'/(t+'.json'),t)
-            observed={r['code']:compare([cache[t].get(r['code']) for t in dates]) for r in obs['signals']}
+            observed={}
+            excursions={}
+            for row in obs['signals']:
+                code=row['code']
+                quotes=[cache[t].get(code) for t in dates]
+                observed[code]=compare(quotes)
+                if observed[code][1] is not None:
+                    # Closing marks only. These are not intraday highs and lows.
+                    curve=[0.,quotes[0][2]/quotes[0][1]-1]
+                    for q in quotes[1:]:
+                        curve.append((1+curve[-1])*q[2]/q[0]-1)
+                    excursions[code]=[min(curve),max(curve)]
             valid=[x for _,x in observed.values() if x is not None]
             result[str(n)]=dict(entry=dates[0],exit=dates[-1],partial=obs['partial'],costBps=20,
-                                count=len(valid),mean=fmean(valid) if valid else None,stocks=observed)
+                                count=len(valid),mean=fmean(valid) if valid else None,stocks=observed,closeRange=excursions)
         if result:
             dest.parent.mkdir(parents=True,exist_ok=True)
             dest.write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
+    report(root,calendar[-1])
+
+
+def report(root,day):
+    """No backfilled signals. Average daily basket returns for the last 120 matured cohorts."""
+    from collections import defaultdict
+    model=hashlib.sha256(Path('data/quant/model.js').read_bytes()).hexdigest()
+    samples=defaultdict(list)
+    formal=0
+    for path in sorted((root/'observations').glob('????-??-??.json')):
+        item=json.loads(path.read_text())
+        if item.get('partial') or item['model']!=model or item['date']>day:
+            continue
+        formal+=1
+        outcomes=root/'outcomes'/path.name
+        if not outcomes.exists():
+            continue
+        signals=[r for r in item['signals'] if r.get('pool') and r['pool']!='短线事件']
+        for n,x in json.loads(outcomes.read_text()).items():
+            if x['partial'] or x['exit']>day:
+                continue
+            groups={'交易候选':[r for r in signals if r['pool']=='交易候选']}
+            for j in (3,5,10):
+                if len(signals)>=j:
+                    groups['研究分前'+str(j)]=signals[:j]
+            for name,rows in groups.items():
+                if not rows:continue
+                values=[x['stocks'][r['code']][1] for r in rows]
+                bounds=[x.get('closeRange',{}).get(r['code']) for r in rows]
+                usable=None not in values
+                complete=usable and all(bounds)
+                samples[int(n),name].append((fmean(values) if usable else None,
+                          fmean(z[0] for z in bounds) if complete else None,
+                          fmean(z[1] for z in bounds) if complete else None))
+    rows=[]
+    for (n,name),items in sorted(samples.items()):
+        items=items[-120:]
+        valid=[v for v,_,_ in items if v is not None]
+        def avg(i):
+            data=[row[i] for row in items if row[i] is not None]
+            return round(fmean(data),6) if data else None
+        rows.append(dict(n=n,label=name,valid=len(valid),total=len(items),mean=avg(0),
+                         positive=fmean(v>0 for v in valid) if valid else None,low=avg(1),high=avg(2)))
+    root.mkdir(exist_ok=True,parents=True)
+    (root/'forward.json').write_text(json.dumps(dict(day=day,formal=formal,model=model,rows=rows),
+                                             ensure_ascii=False,allow_nan=False)+'\n')

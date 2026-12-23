@@ -187,7 +187,7 @@ el('list').onclick=e=>{
  el('detail').innerHTML='<p class="sub">'+esc(r.date)+' · '+esc(r.change)+' · 收盘 '+fmt(r.price)+' 元 · '+esc(r.source)+'</p>'+
  '<div class="why tags"><b>'+esc(r.industry||'行业待核实')+'</b><br>'+esc(r.themes||'暂无明确概念')+
  (r.boardDate?'<small>板块采集于 '+esc(r.boardDate)+'</small>':'')+'</div>'+
- '<div class="why"><b>财务风险 · '+esc(r.risk)+'</b><p>'+esc(r.financeTags||'暂无已核实的变化标签')+'</p><small>仅据已披露财报 · 独立于技术分</small></div>'+
+ '<div class="why"><b>财务风险 · '+esc(r.risk)+'</b><p>'+esc(r.financeTags||'暂无已核实的变化标签')+'</p><small>依据已披露财报，经营改善单列计分</small></div>'+
  planCard(r)+
  '<div class="why"><b>'+esc(r.stage)+' · '+esc(r.review)+'</b><p>支撑 '+fmt(r.s1)+' / '+fmt(r.s2)+'　压力 '+fmt(r.p1)+' / '+fmt(r.p2)+'</p><p>参考失效位 '+fmt(r.fail)+'　盈亏比 '+fmt(r.ratio)+'</p><small>按收盘价、第一压力、首个支撑下方0.75倍波幅及往返成本0.2%估算。净空间非正时显示0。跳空、滑点或无法卖出可能扩大损失。</small></div>'+
  (r.alerts?'<p class="why">'+esc(r.alerts)+'</p>':'')+
@@ -270,15 +270,15 @@ async function load(requested){
    const total=Object.values(snap.stats).reduce((a,b)=>a+b,0);
    el('status').classList.toggle('partial',!!snap.partial);
    el('status').textContent=snap.partial
-     ?day+' · 部分结果，尚未覆盖全市场 · 有效 '+snap.checked.length+' 只，待查 '+snap.unknown.length+' 只'
-     :day+' · 有效 '+snap.checked.length+' 只 · 待核 '+snap.unknown.length+' 只 · '+(prior?'对比 '+prior.date:'暂无可比快照');
+     ?day+' · 部分结果，尚未覆盖全市场 · 已核验 '+snap.checked.length+' 只，待查 '+snap.unknown.length+' 只'
+     :day+' · 已核验 '+snap.checked.length+' 只 · 待核 '+snap.unknown.length+' 只 · '+(prior?'对比 '+prior.date:'暂无可比快照');
    const b=snap.breadth;
    if(b?.size){
      el('breadth').hidden=false;
-     el('breadth').innerHTML='<b>已核验样本 '+esc(b.size)+' 只 · '+esc(b.state)+' · 热度 '+esc(b.heat)+'/100</b><br>'+
+     el('breadth').innerHTML='<b>行情样本 '+esc(b.size)+' 只 · '+esc(b.state)+' · 热度 '+esc(b.heat)+'/100</b><br>'+
        '上涨 '+fmt(b.green,'%')+' · 站上20日线 '+fmt(b.above20,'%')+' · 站上60日线 '+fmt(b.above60,'%')+
        ' · 年新高 / 新低 '+esc(b.high)+' / '+esc(b.low)+' · 涨停 / 跌停 '+esc(b.up??'—')+' / '+esc(b.down??'—')+
-       '<br><small>涨停池覆盖 '+esc(b.archives)+' / '+esc(b.sessions)+' 日 · 缺档留空 · 同行比较采用已核验样本</small>';
+       '<br><small>涨停池覆盖 '+esc(b.archives)+' / '+esc(b.sessions)+' 日 · 缺档留空</small>';
    }
    const sh=snap.checked.filter(code=>code.startsWith('6')).length;
    el('coverage').textContent='主板 '+total+' 只 · 已核验沪 '+sh+' / 深 '+(snap.checked.length-sh)+(snap.roster?' · 沪 '+snap.roster['6']+' / 深 '+snap.roster['0']:'')+' · 更新 '+snap.updated.slice(0,16).replace('T',' ');
@@ -406,3 +406,15 @@ async function validation(){
  }catch{root.textContent='研究结果未加载，请稍后重试。'}
 }
 validation();
+async function forwardStudy(){
+ const root=el('tracking');
+ try{
+   const a=await get('snapshots/forward.json');
+   const pc=x=>finite(x)?fmt(100*x,'%'):'—';
+   root.innerHTML='<p>'+esc(a.day)+' · 同版正式记录 '+a.formal+' 期</p>'+
+     (a.rows.length?'<div class="scroll"><table><thead><tr><th>分组</th><th>期限</th><th>可算 / 到期</th><th>平均净收益</th><th>正收益占比</th><th>平均最差浮动</th><th>平均最佳浮动</th></tr></thead><tbody>'+
+       a.rows.map(t=>'<tr><td>'+esc(t.label)+'</td><td>'+t.n+' 日</td><td>'+t.valid+' / '+t.total+'</td><td>'+pc(t.mean)+'</td><td>'+pc(t.positive)+'</td><td>'+pc(t.low)+'</td><td>'+pc(t.high)+'</td></tr>').join('')+'</tbody></table></div>':'<p>尚无到期的正式信号</p>')+
+     '<small>默认条件，每组最近 120 个到期信号日。组内等权，次日开盘至到期收盘，扣 0.2% 成本。组内任一只无法核验或按规则无法成交，整组当日不计。浮动按单股逐日收盘、扣费前计算。窗口可重叠，非实盘净值。</small>';
+ }catch{root.textContent='等待首份正式跟踪记录。部分样本不计入。'}
+}
+forwardStudy();

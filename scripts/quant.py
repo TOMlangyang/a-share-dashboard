@@ -374,7 +374,7 @@ def scan():
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
     # Keep the first publication short. Subsequent runs spend the remaining budget filling missing history.
-    seconds=180 if warm and (not previous or not previous.get('unknown')) else 13*60
+    seconds=180 if warm and (not previous or len(previous.get('unknown',[]))<=80) else 13*60
     deadline=time.monotonic()+seconds
     try:
         prices=market_context(source,day)
@@ -409,7 +409,7 @@ def scan():
     # Save per-security close and exchange bands regardless of available history.
     marks_path=STORE/'prices'/(day+'.json')
     existing=load_marks(marks_path,day)
-    if not quick:
+    if not quick or previous is not None:
         missing=[k for k,name in names.items() if not risk_name(name,k) and
                  (refresh or k not in existing) and ('sh' if k.startswith('6') else 'sz')+k not in source.closes]
         for i in range(0,len(missing),50):
