@@ -113,7 +113,7 @@ def parse_equity(payload, code, asof):
 
 
 SINA_DAILY=('https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData'
-            '?symbol={}&scale=240&ma=no&datalen=800')
+            '?symbol={}&scale=240&ma=no&datalen=1250')
 SINA_FACTORS='https://finance.sina.com.cn/realstock/company/{}/qfq.js'
 
 
@@ -270,7 +270,7 @@ def merge_quotes(old,tail,sym):
     overlap=[r for r in after if r[0]<=before[-1][0]]
     if len(overlap)<5 or [r[:6] for r in before[-len(overlap):]]!=[r[:6] for r in overlap]:
         return None
-    tail['data'][sym]['qfqday']=(before[:-len(overlap)]+after)[-800:]
+    tail['data'][sym]['qfqday']=(before[:-len(overlap)]+after)[-1250:]
     return tail
 
 
@@ -307,7 +307,7 @@ def append_close(old,sym,qt,previous,day):
         if not 0<float(qt[34])<=float(qt[3])<=float(qt[33]) or float(qt[6])<=0:
             return None
         new=[day,qt[5],qt[3],qt[33],qt[34],qt[6]]
-        return {'provider':old.get('provider','tencent'),'data':{sym:{'qfqday':(rows+[new])[-800:],'qt':{sym:qt}}}}
+        return {'provider':old.get('provider','tencent'),'data':{sym:{'qfqday':(rows+[new])[-1250:],'qt':{sym:qt}}}}
     except (IndexError,TypeError,KeyError,ValueError):
         return None
 

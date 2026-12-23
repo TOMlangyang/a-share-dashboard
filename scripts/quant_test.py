@@ -186,7 +186,7 @@ class QuantTest(unittest.TestCase):
             return {'data':{'sym':{'qfqday':[[i,10] for i in range(a,b)]}}}
         old=quote(0,800)
         updated=merge_quotes(old,quote(771,801),'sym')
-        self.assertEqual(history(updated,'sym'),history(quote(1,801),'sym'))
+        self.assertEqual(history(updated,'sym'),history(quote(0,801),'sym'))
         changed=quote(771,801)
         history(changed,'sym')[3][1]=9
         self.assertIsNone(merge_quotes(old,changed,'sym'))
@@ -278,6 +278,89 @@ class QuantTest(unittest.TestCase):
         assert.equal(ctx.distance,null);
         assert.equal(context({...r,provider:'sina'}).source,'新浪前复权')"""
         subprocess.run(['node','-e',src],input=json.dumps(f),text=True,check=True)
+
+    def test_launch_and_high_turn(self):
+        from quant_signals import technical
+        bars=fixture([10.4,10.75],[180,180])
+        bars=[(*r[:-2],v,v/60*.9) for i,r in enumerate(bars)
+              for v in [60 if 765<=i<798 else r[4]]]
+        f=features(bars)
+        self.assertGreater(f['turn'],1)
+        self.assertEqual(signals(f),'')
+        f['research'].update(technical(bars,10.5))
+        self.assertEqual(signals(f),'K')
+        self.assertEqual(signals(f,turn=0),'K')
+        self.assertAlmostEqual(f['research']['launches'][0]['turnMult'],3)
+        self.assertFalse(signals(f,mult=3.1))
+        self.assertFalse(signals(f,quiet=.5,turn=.5))
+        self.assertIsNone(f['research'].get('hold3'))
+        self.assertFalse(technical(fixture([10.5],[180]))['launches'])
+
+    def test_archives(self):
+        from quant_context import board_signal
+        bars=fixture([11]+[10.2]*5,[120]+[45]*5)
+        calendar=[r[0] for r in reversed(bars[-250:])]
+        days=[{'up':{},'down':{},'broken':{}} for _ in calendar]
+        days[5]['up']['600001']={'streak':1}
+        def calc():return board_signal('600001',days,calendar,bars)
+        self.assertEqual(calc()['j'],'已确认')
+        self.assertEqual(calc()['up30'],1)
+        days[50]={}
+        self.assertNotIn('up60',calc())
+        self.assertEqual(calc()['j'],'前60日待核验')
+        days[40]['up']['600001']={'streak':2}
+        self.assertNotIn('j',calc())
+        self.assertTrue(calc()['repeat'])
+
+    def test_all_new_models(self):
+        from quant_signals import technical
+        bars=fixture()
+        f=features(bars)
+        f['research'].update(technical(bars))
+        src="""const {evaluate,rate}=require('./data/quant/model.js');
+        const assert=require('assert'),base=JSON.parse(require('fs').readFileSync(0,'utf8'));
+        const cases={
+        E:[{hot5:5,peer20:-4,peer5:2,ma20:9},{},{mult:1.6,pct:2}],
+        F:[{ret20:1,excess20:6,peer20:4,defense:1,freshLow:false,rsChange:2,udMean:2}],
+        G:[{volRank250:5,volatilityRank:8,base:80,freshLow:false,spread:2}],
+        H:[{cross:[{line:'MA120',mult:2.3,days:3}]}],
+        I:[{reclaim:{line:9.9,days:2}}],
+        J:[{},{j:'已确认',pull:6,pullRatio:.4}],
+        K:[{launches:[{peak:3,loud:2,gain:3,span:2,quiet:.5}]}],
+        L:[{ret20:3},{repeat:true,upCount:3}],
+        M:[{},{repair:true,lastDown:3}],
+        N:[{},{recapture:true},{mult:2}]};
+        for(const [s,[data,limits,over]] of Object.entries(cases)){
+          const r={...base,...over,research:{...base.research,...data},limits};
+          const hits=evaluate(r);
+          assert(hits[s],s);
+          const a=rate(r,hits),one=rate(r,{[s]:hits[s]});
+          assert(one.score>=0&&one.score<=100&&one.parts.length===9);
+          assert.equal(a.score,Math.max(...Object.keys(hits).map(k=>rate(r,{[k]:hits[k]}).score)));
+          assert.equal(rate({...r,finance:{risk:'高'}},hits).score,a.score);
+          assert(!evaluate({...r,dd:3})[s]);
+        }
+        assert(!evaluate({...base,limits:{j:'前60日待核验'}}).J);
+        assert(!evaluate({...base,research:{hot5:10,peer20:-5,peer5:-1}}).E);
+        assert(!evaluate({...base,research:{cross:[{line:'MA120',mult:1.1,days:0}]}}).H);"""
+        subprocess.run(['node','-e',src],input=json.dumps(f),text=True,check=True)
+
+    def test_finance_trends(self):
+        from quant_risk import trend
+        records=[]
+        for year,net in [(2024,-1),(2025,2)]:
+            for q,d in enumerate(('03-31','06-30','09-30','12-31'),1):
+                dt=f'{year}-{d}'
+                records.append(dict(REPORT_DATE=dt,NOTICE_DATE=dt,INDUSTRY_NAME='电池',
+                    PARENT_NETPROFIT=net*q*1e8,NETCASH_OPERATE=net*q*1e8,
+                    TOTAL_OPERATE_INCOME=(10+net)*q*1e8,DEBT_ASSET_RATIO=50))
+        day='2025-12-31'
+        f=trend(records,day,day)
+        self.assertEqual(f['profit'],8)
+        self.assertEqual(f['quarter'],2)
+        self.assertIn('同比扭亏',f['tags'])
+        records[-1]['NOTICE_DATE']='2026-02-01'
+        self.assertEqual(trend(records,day,day)['risk'],'待核验')
 
     def test_fail_closed(self):
         with self.assertRaises(ValueError):

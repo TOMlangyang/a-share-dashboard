@@ -60,6 +60,22 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
  .score{font-size:17px}.grade{margin-left:3px}
  .part{font-size:12px}.metrics b{font-size:15px}
 }
+#breadth{padding:13px 17px;line-height:1.9}#breadth b{color:#355476}
+.cards{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.cards button{padding:11px;border-radius:14px}.cards b{font-size:14px}.cards em{padding:3px 6px;font-size:12px}
+.cards strong{font-size:23px}.cards small{font-size:11px}
+#detail summary{font-weight:600;padding:9px 0;color:#395678}
+#detail details{border-top:1px solid var(--line)}
+#detail .metrics{margin:6px 0 14px}.metrics b{overflow-wrap:anywhere}
+@media(max-width:1250px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .cards button{padding:9px 7px;display:flex;align-items:center;gap:5px}
+ .cards strong{margin-left:auto;font-size:16px}.cards b{font-size:12px}
+ .cards em{font-size:11px;padding:2px 4px}.cards small{display:none}
+ #breadth{font-size:12px;padding:9px 12px}
+ .sector{width:clamp(90px,27vw,135px)}
+}
 </style>
 </head>
 <body>
@@ -67,6 +83,7 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
 <nav><div class="brand"><b>势</b>市场观测站</div><a href="../../index.html">← 涨跌停看板</a></nav>
 <header><div><h1>主板量化选股</h1><p id="status" class="sub" role="status">正在获取已发布的选股快照…</p></div>
 <div class="tools"><select id="dates" aria-label="选股日期" disabled><option>最近交易日</option></select><button id="refresh">刷新</button><button id="txt" class="primary" disabled>同花顺 TXT</button><button id="csv" disabled>导出 CSV</button></div></header>
+<section id="breadth" class="panel" hidden></section>
 <div class="cards" id="cards"></div>
 <details class="panel"><summary>调整选股条件　<span id="preset">默认参数 · 本机保存</span></summary>
 <div id="ranges"></div><button id="reset">恢复默认</button>
@@ -84,5 +101,5 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
 </div>
 </main>
 <dialog id="drawer"><div class="title"><h2 id="name"></h2><button id="close" aria-label="关闭">关闭 ×</button></div><div id="detail"></div></dialog>
-<script src="model.js?v=4"></script><script src="view.js?v=4"></script>
+<script src="model.js?v=5"></script><script src="view.js?v=5"></script>
 </body></html>

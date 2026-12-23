@@ -6,6 +6,7 @@ import os
 import sys
 import hashlib
 import time
+from quant_context import broad,enrich_lab
 from quant_info import research, enrich, market_context
 from quant_market import parse_equity, batch_equity, history
 from datetime import date
@@ -280,7 +281,7 @@ def check_partial(obj):
 
 
 def changed(previous,result):
-    for key in ('stats','partial','rechecked'):
+    for key in ('stats','partial','rechecked','breadth'):
         if previous.get(key)!=result.get(key):
             return True
     for key in ('nonpositive','checked'):
@@ -317,7 +318,8 @@ def scan():
     refresh=bool(previous and clock.strftime('%H:%M')>='16:31'
                  and not previous.get('rechecked'))
     if (previous and not refresh and not previous['unknown'] and scheduled
-            and all(r.get('industry') and 'excess60' in r.get('research',{})
+            and previous.get('breadth',{}).get('up') is not None
+            and all(r.get('industry') and 'base' in r.get('research',{}) and r.get('finance') and 'excess60' in r.get('research',{})
                     for r in previous['rows'])):
         print('当日已完成')
         return
@@ -326,13 +328,15 @@ def scan():
     emit('started')
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
-    deadline=time.monotonic()+(85 if quick and warm else 14*60)
+    deadline=time.monotonic()+(45 if quick and warm else 14*60)
     try:
         prices=market_context(source,day)
     except Exception:
         prices=None  # retry after the scan
+    wide=broad(source,day)
     result=collect(source,day,names,previous,deadline,refresh)
     enrich(source,result,previous,prices)
+    enrich_lab(source,result,previous,prices,wide)
     result['rechecked']=bool(refresh or (previous or {}).get('rechecked'))
     check_partial(result)
     try:
