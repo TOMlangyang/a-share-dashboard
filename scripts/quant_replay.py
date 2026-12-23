@@ -1,4 +1,4 @@
-"""Fixed-sample A–D price/volume study. Run from the repository root with Node and Python 3.11."""
+"""Fixed-sample multi-model price/volume study. Run from the repository root with Node and Python 3.11."""
 import argparse
 import json
 import math
@@ -15,7 +15,7 @@ from quant_market import Market, SINA_DAILY, SINA_FACTORS, symbol
 SEED='v5-fixed-20261222-'
 END='2026-12-22'
 START='2021-12-23'
-PERIODS=(5,20,60)
+PERIODS=(5,10,20,60,120)
 
 
 def download(root):
@@ -63,29 +63,33 @@ def series(raw,factors):
     return bars,marks
 
 
-def signals(bars):
-    rows=[]
-    for end in range(750,len(bars)+1):
+def replay_rows(bars,marks,index,start=START):
+    from quant_signals import technical
+    from quant_context import compare
+    benchmark={k:v[1] for k,v in index.items()}
+    for end in range(1,len(bars)+1):
         day=bars[end-1][0]
-        if day<START or (date.fromisoformat(day)-date.fromisoformat(bars[0][0])).days<1095:
+        if day<start or day not in benchmark:
             continue
-        window=bars[end-750:end]
-        price=window[-1][3]
-        hi=max(b[1] for b in window)
-        if price>hi*.6000000001 or price>1.250000001*min(b[2] for b in window[-250:]):
-            continue
-        lo=min(b[2] for b in window)
-        if price>lo+.250000001*(hi-lo) or hi in (b[1] for b in window[-120:]):
-            continue
-        row=features(bars[max(0,end-766):end])
-        if row:
-            rows.append(dict(row,date=day,research={}))
-    if not rows:
-        return []
-    js="""const {evaluate}=require('./data/quant/model.js');
-    const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
-    console.log(JSON.stringify(data.map(r=>[r.date,Object.keys(evaluate(r)).filter(k=>'ABCD'.includes(k)).join('')]).filter(a=>a[1])));"""
-    return json.loads(subprocess.check_output(['node','-e',js],input=json.dumps(rows,allow_nan=False).encode()))
+        # The historical simulation sees no data from later sessions.
+        history=bars[:end]
+        row=features(history)
+        row.update(code='',date=day)
+        row['research'].update(technical(history,marks[day][0]))
+        compare(row,history,benchmark,{},[],[])
+        yield row
+
+
+def evaluate_rows(rows):
+    js="""const {evaluate,rate}=require('./data/quant/model.js');
+    const rows=JSON.parse(require('fs').readFileSync(0,'utf8'));
+    const out=[];
+    for(const r of rows){
+        const h=evaluate(r),m=Object.keys(h).join('');
+        if(m)out.push([r.date,m,rate(r,h).score,r.research.sample]);
+    }
+    console.log(JSON.stringify(out));"""
+    return json.loads(subprocess.check_output(['node','-e',js],input=json.dumps(list(rows),allow_nan=False).encode()))
 
 
 def limit(price,ratio):
@@ -157,17 +161,22 @@ def run(root,cost=20):
             if bars and bars[-1][0]<START:
                 sample[code]=dict(status='测试期无交易',bars=len(bars),last=bars[-1][0])
                 continue
-            if len(bars)<750:
-                sample[code]=dict(status='历史不足',bars=len(bars))
+            if not bars:
+                sample[code]=dict(status='无有效交易')
                 continue
-            hits=signals(bars)
+            hits=evaluate_rows(replay_rows(bars,marks,index))
             sample[code]=dict(status='已扫描',bars=len(bars),first=bars[0][0],last=bars[-1][0],hits=len(hits))
             for n in PERIODS:
-                records.extend(cohort(hits,days,marks,index,cost,code,n))
+                byday={d:(score,count) for d,_,score,count in hits}
+                for key in ['合并',*sorted(set(''.join(v[1] for v in hits)))]:
+                    subset=[(d,m) for d,m,_,_ in hits if key=='合并' or key in m]
+                    for item in cohort(subset,days,marks,index,cost,code,n):
+                        score,count=byday[item['date']]
+                        records.append(dict(item,group=key,score=score,bars=count))
         except (OSError,TypeError,KeyError,ValueError) as exc:
             sample[code]=dict(status='待核验',reason=str(exc)[:90])
     return dict(start=START,end=END,costBps=cost,sample=sample,records=records,
-                summary={str(n):stats([r for r in records if r['period']==n]) for n in PERIODS})
+                summary={str(n):stats([r for r in records if r['period']==n and r['group']=='合并']) for n in PERIODS})
 
 
 if __name__=='__main__':

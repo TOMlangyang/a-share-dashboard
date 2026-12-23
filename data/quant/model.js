@@ -1,149 +1,141 @@
 'use strict';
-const controls = {
-  pos:['价格位置上限','%',25,5,40,1], dd:['高点回撤下限','%',40,25,80,1],
-  age:['距前高至少','日',120,60,600,10], reb:['距年低涨幅上限','%',25,5,40,1],
-  quiet:['缩量比上限','倍',0.7,0.2,1,0.05], turn:['启动前或筑底低换手','%',1,0,3,0.1],
-  mult:['单日放量门槛','倍',2,1.2,6,0.1], five:['五日放量门槛','倍',1.5,1,3,0.1]
+// All periods describe evidence for a signal. Listing age never gates a security.
+const controls={
+ pos:['低位上限基准','%',25,5,85,1],dd:['深度调整回撤','%',45,0,90,1],
+ reb:['启动前反弹上限基准','%',25,5,90,1],quiet:['缩量比上限','倍',.7,.2,1,.05],
+ turn:['低换手提示','%',1,0,3,.1],mult:['首次放量门槛','倍',2,1.2,6,.1],
+ five:['五日放量门槛','倍',1.5,1,3,.1],minR:['观察盈亏比下限','',1.8,1,5,.1]
 };
-const defaults=Object.fromEntries(Object.entries(controls).map(([key,f])=>[key,f[2]]));
-const models={A:'低位筑底',B:'首次放量',C:'温和放量',D:'缩量回踩',
- E:'热点低位补涨',F:'低位抗跌转强',G:'极度缩量收敛',H:'长期均线突破',I:'跌破后收复',
- J:'首板缩量回调',K:'连续放量启动',L:'低位多次涨停',M:'跌停后修复',N:'炸板后反包'};
-// Also guard snapshots created before the joint volume/price test.
-function coupled(r){
-  const c=r.closes,v=r.volumes;
-  let count=0;
-  for(let i=c.length-5;i<c.length;i++){
-    if(c[i]>c[i-1]&&v[i]>=1.2*(v.slice(i-20,i).reduce((a,b)=>a+b,0)/20))count++;
-  }
-  return count>=3;
+const defaults=Object.fromEntries(Object.entries(controls).map(([k,a])=>[k,a[2]]));
+const models={A:'深度调整筑底',B:'低量横盘',C:'波动逐轮收缩',D:'首次有效倍量',E:'持续温和放量',
+ F:'相对强度反转',G:'放量突破平台',H:'缩量回踩',I:'假跌破收复',J:'二次放量确认',
+ K:'首板缩量回调',L:'间隔涨停',M:'跌停后修复',N:'炸板反包'};
+const finite=Number.isFinite;
+const mean=a=>a.reduce((s,n)=>s+n,0)/a.length;
+const scale=(x,l,h)=>finite(x)?Math.max(0,Math.min(1,(x-l)/(h-l))):null;
+function position(z,p,offset=0){
+ return !!z&&finite(z.pos)&&finite(z.reb)&&z.pos<=p.pos+offset+1e-7&&z.reb<=p.reb+offset+1e-7
+    &&(!finite(z.rank)||z.rank<=Math.max(35,p.pos+offset+10));
 }
-function low(x,p){
-  return x.pos<=p.pos+1e-8 && x.dd>=p.dd-1e-8 && x.age>=p.age && x.reb<=p.reb+1e-8;
+function low(r,p=defaults){
+ const x=r.research||{},ranks=[x.rank250,x.rank500,x.rank750].filter(finite);
+ return position(r,p,5)&&(!ranks.length||ranks.filter(a=>a<=p.pos+10).length>=Math.ceil(ranks.length/2));
+}
+function falling(r){
+ const x=r.research||{};
+ return x.slope<0&&x.longSlope<0&&r.price<x.ma60;
+}
+function dry(a,p){return finite(a)&&a<=p.quiet}
+function launch(r,p){
+ return r.research?.launches?.find(a=>a.peak>=p.mult&&a.loud>=2&&a.gain>0&&dry(a.quiet,p));
 }
 function breakout(r,p){
-  return r.breaks.find(x=>low(x,p) && x.mult>=p.mult && x.quiet<=p.quiet);
+ return r.breaks?.find(b=>position(b,p,5)&&b.mult>=p.mult&&dry(b.quiet,p));
 }
-function launch(r,p){
-  return r.research?.launches?.find(a=>a.peak>=p.mult&&a.loud>=2&&a.gain>0&&
-    (a.quiet<=p.quiet||(a.turn!=null&&a.turn<p.turn)));
+function coupled(r){
+ const c=r.closes,v=r.volumes;
+ return c.length>=25&&c.slice(-5).filter((a,j)=>{
+    const i=c.length-5+j;
+    return a>c[i-1]&&v[i]>=1.2*mean(v.slice(i-20,i));
+ }).length>=3;
 }
 function evaluate(r,p=defaults){
-  const hits={};
-  if(!low(r,p))return hits;
-  const thin=r.turn!=null && r.turn<p.turn;
-  if(r.box && (r.q<=p.quiet||thin)){
-    const notes=[];
-    if(r.q<=p.quiet)notes.push('缩量比 '+r.q.toFixed(2));
-    if(thin)notes.push('20日均换手 '+r.turn.toFixed(2)+'%');
-    hits.A='平台企稳，'+notes.join('，');
-  }
-  if(r.strong && r.q1<=p.quiet && r.mult>=p.mult && r.previous<p.mult)
-    hits.B='此前10日未触发放量门槛，今日放量 '+r.mult.toFixed(2)+' 倍并站上20日线';
-  if(r.rising && coupled(r) && r.q5<=p.quiet && r.five>=p.five)
-    hits.C='5日均量为此前20日的 '+r.five.toFixed(2)+' 倍，20日线向上';
-  const br=breakout(r,p);
-  if(br?.held)hits.D=br.days+' 个交易日前突破，缩量回踩 '+br.line.toFixed(2)+' 元平台';
-  const x=r.research||{},t=r.limits||{},k=launch(r,p);
-  if(x.hot5>=3&&x.peer20<0&&x.peer5>0&&r.mult>=1.2&&r.price>x.ma20&&r.pct>0)
-    hits.E='近5日同行业涨停 '+x.hot5+' 次，20日落后同行，近5日转强';
-  if(x.ret20-x.excess20<0&&x.excess20>0&&x.peer20>0&&x.defense>0&&
-     x.freshLow===false&&x.udMean>1&&x.rsChange>0)
-    hits.F='指数调整时表现抗跌，20日跑赢沪深300及同行样本';
-  if(x.volRank250<=10&&x.volatilityRank<=15&&x.spread<=6&&x.base>=40&&x.freshLow===false)
-    hits.G='量价波动均处低分位，横盘 '+x.base+' 日，方向待确认';
-  const cross=x.cross?.find(b=>b.mult>=p.mult);
-  if(cross)hits.H='放量突破 '+cross.line+' · '+(cross.days>=3?'已守住3日':'确认中，已过 '+cross.days+' 日');
-  if(x.reclaim)hits.I='跌破后 '+x.reclaim.days+' 日内收复 '+x.reclaim.line.toFixed(2)+' 元支撑';
-  if(t.j==='已确认')hits.J='前60日无涨停，首板后回调 '+t.pull.toFixed(1)+'%，近3日均量降至首板日的 '+(100*t.pullRatio).toFixed(0)+'%';
-  if(k)hits.K='近 '+k.span+' 日中 '+k.loud+' 日放量，最高为启动前均量 '+k.peak.toFixed(2)+' 倍，累计上涨 '+k.gain.toFixed(2)+'%';
-  if(t.repeat&&x.ret20<=15)hits.L='近60个交易日已确认至少两次间隔5日以上的涨停';
-  if(t.repair)hits.M='近10日跌停后收复前收盘价，需核对事件风险';
-  if(t.recapture)hits.N='近5日炸板后放量收复炸板日高点';
-  return hits;
+ const h={},x=r.research||{},t=r.limits||{};
+ const vol=x.volRank250??x.volRankAvailable;
+ const stable=finite(x.lift)&&x.lift>=0&&x.freshLow===false;
+ const weak=falling(r)||x.slope< -5;
+ const quiet=dry(r.q,p)||vol<=20&&finite(vol);
+ const quality=r.pct>0&&x.closePos>=60&&!(x.upper>35);
+ const before=x.before, b=breakout(r,p), k=launch(r,p);
+ if(low(r,p)&&stable&&r.box&&quiet&&!weak){
+   if(r.dd>=p.dd&&position(r,p))h.A='高点回撤 '+r.dd.toFixed(1)+'%，相邻低点企稳，量能收缩';
+   if(vol<=20&&finite(vol)&&x.spread<=10&&finite(x.spread))h.B='低量横盘，成交量分位 '+vol.toFixed(1)+'%';
+ }
+ if(low(r,p)&&x.vcp&&!weak)h.C='三个20日区间依次收窄，低点抬升，靠近平台上沿';
+ if(position(before,p,5)&&r.strong&&dry(r.q1,p)&&r.mult>=p.mult&&r.previous<p.mult&&
+    r.pct>=2&&r.pct<=7&&x.closePos>=70&&!(x.upper>30)&&(!finite(x.mult60)||x.mult60>=1.5))
+    h.D='放量 '+r.mult.toFixed(2)+' 倍，收在日内上部，前 '+Math.min(30,r.closes.length-21)+' 个可比交易日无同级强势放量';
+ if(quality&&r.price>=x.ma20&&x.freshLow!==true&&position(x.before5,p,10)&&
+     ((r.rising&&coupled(r)&&dry(r.q5,p)&&r.five>=p.five)||
+      (k&&k.loud>=2&&x.upLoud>=2&&x.upLoud>x.downLoud&&r.five>=p.five)))
+   h.E='多日放量上涨，最新收盘仍强，五日量比 '+r.five.toFixed(2);
+ if(low(r,p)&&!weak&&stable&&x.ret20>0&&x.excess20>0&&x.rsChange>0&&x.defense>0&&
+    x.udMean>1&&x.peerCount>=10&&x.peer20>0&&r.price>x.ma20)
+    h.F='近20日绝对上涨，跑赢沪深300及同行，指数下跌时表现抗跌';
+ if(quality&&position(before,p,10)&&x.break60===true&&r.mult>=p.mult&&r.price>x.platform)
+    h.G='放量收复此前60日平台 '+x.platform.toFixed(2)+' 元';
+ if(b?.held&&!(r.mult>=1.5&&r.pct<0))h.H=b.days+' 日前突破，回踩守住 '+b.line.toFixed(2)+' 元平台';
+ if(position(r,p)&&quality&&x.reclaim&&x.reclaim.days<=3)
+   h.I='假跌破后 '+x.reclaim.days+' 日收复 '+x.reclaim.line.toFixed(2)+' 元';
+ const again=x.second?.find(a=>position(a,p,5)&&dry(a.quiet,p)&&a.mult>=p.mult);
+ if(again&&quality)h.J='首次放量后整理 '+again.days+' 日，缩量守位，再次放量突破 '+again.high.toFixed(2);
+ if(t.j==='已确认')h.K='首板记录完整，缩量回踩';
+ if(t.repeat&&x.ret20<=15&&position(r,p,15))h.L='已知两次涨停相隔至少5日，仅作活跃度提示';
+ if(t.repair)h.M='跌停后收复前收盘价，需单独核实事件风险';
+ if(t.recapture)h.N='放量收复炸板日高点';
+ return h;
 }
-function grade(score){
-  return score>=90?'S':score>=80?'A':score>=70?'B':score>=60?'C':'D';
+function levels(r){
+ const x=r.research||{},price=r.price;
+ const sort=(a,dir)=>[...new Set(a.filter(z=>finite(z)&&z>0&&dir*(z-price)>0)
+    .map(z=>Math.round(z*100)/100).filter(z=>z>0&&dir*(z-price)>1e-8))].sort((a,b)=>dir*(a-b));
+ const [s1,s2]=sort([x.support,...(x.supports||[]),x.floor],-1);
+ const [p1,p2]=sort([x.resistance,...(x.resistances||[]),x.pressure,x.gap,x.ma120,x.ma250],1);
+ const fail=s1?Math.floor(s1*99+1e-7)/100:null;
+ const ratio=fail>0&&p1&&price>fail?(p1-price-.002*price)/(price-fail+.002*price):null;
+ return {s1,s2,p1,p2,fail,ratio,room:p1?100*(p1/price-1):null,distance:s1?100*(1-s1/price):null};
 }
-function rate(r,hits,p=defaults){
-  const scores=Object.entries(hits).map(([key,value])=>oneScore(r,{[key]:value},p));
-  scores.sort((a,b)=>b.score-a.score||b.available-a.available);
-  if(!scores.length)return {};
-  return {...scores[0],individual:scores.map(a=>a.best+' '+a.score+'分').join(' · ')};
+function sector(x){
+ if(!(x.sectorN>=10))return null;
+ const v=[scale(x.sectorRS5,-3,5),scale(x.sectorRS20,-6,10),scale(x.sectorFlow,.7,1.6),
+    scale(x.sectorBreadth,25,75),scale(x.sectorUp,0,15),scale(x.sectorRepeat,0,5)];
+ return v.every(finite)?Math.round(v.reduce((s,a,i)=>s+a*[20,15,20,15,15,15][i],0)):null;
 }
-function oneScore(r,hits,p){
-  if(!Object.keys(hits).length)return {};
-  const x=r.research||{},c=r.closes,v=r.volumes;
-  const avg=a=>a.reduce((s,n)=>s+n,0)/a.length;
-  const ma=n=>avg(c.slice(-n));
-  const scale=(a,lo,hi)=>Number.isFinite(a)?Math.min(1,Math.max(0,(a-lo)/(hi-lo))):null;
-  const parts=[];
-  function add(label,weight,...inputs){
-    const valid=inputs.filter(Number.isFinite);
-    const max=weight*valid.length/inputs.length;
-    parts.push({label,weight,max,value:max?max*avg(valid):null});
-  }
-  add('价格位置',12,scale(r.pos,40,0),...[120,250,500,750].map(n=>scale(x['rank'+n],65,0)));
-  add('调整深度与时间',8,scale(r.dd,25,65),scale(r.age,60,400));
-  add('筑底稳定性',15,scale(x.lift,-5,4),scale(x.contraction,1.4,.55),scale(x.spread,16,2),
-      scale(x.base,10,90),typeof x.steps==='boolean'?Number(x.steps):null);
-  const quality={},quiet={A:r.q,B:r.q1,C:r.q5};
-  if(hits.A)quality.A=scale(100*(Math.max(...c)/Math.min(...c)-1),25,4);
-  if(hits.B)quality.B=scale(r.mult/Math.max(1,r.previous),1,3);
-  if(hits.C)quality.C=scale(r.five,1,2.2);
-  if(hits.D){
-    const b=breakout(r,p);
-    quiet.D=b.quiet;
-    quality.D=avg([scale(Math.abs(r.price/b.line-1),.035,0),scale(v.at(-1)/v.at(-1-b.days),.6,.15)]);
-  }
-  const best=Object.keys(hits)[0],t=r.limits||{};
-  const blend=(...a)=>avg(a.filter(Number.isFinite));
-  if(hits.A)quality.A=blend(quality.A,scale(x.volRank250,65,0),scale(x.contraction,1.4,.5));
-  if(hits.B)quality.B=blend(quality.B,scale(x.closePos,50,100),x.platform>0?Number(r.price>x.platform):null);
-  if(hits.C)quality.C=blend(quality.C,scale(x.udMean,.6,2));
-  if(hits.E)quality.E=blend(scale(x.hot5,1,10),scale(x.peer5,0,6));
-  if(hits.F)quality.F=blend(scale(x.excess20,0,10),scale(x.peer20,0,8));
-  if(hits.G)quality.G=blend(scale(x.volRank250,20,0),scale(x.volatilityRank,25,0),scale(x.base,20,100));
-  if(hits.H){
-    const b=x.cross.find(a=>a.mult>=p.mult);
-    quality.H=blend(scale(b.days,-1,3),scale(b.mult,1,3));
-  }
-  if(hits.I)quality.I=blend(scale(x.reclaim.days,5,1),scale(x.closePos,20,100));
-  if(hits.J)quality.J=blend(scale(t.pullRatio,.6,.3),scale(x.lift,-5,5));
-  if(hits.K){
-    const k=launch(r,p);
-    quiet.K=k.quiet;
-    quality.K=blend(scale(k.loud,1,4),scale(k.peak,1,3),scale(x.closePos,15,95),scale(x.udMean,.5,2));
-  }
-  if(hits.L)quality.L=blend(scale(t.upCount,1,5),scale(x.lift,-5,4));
-  if(hits.M)quality.M=blend(scale(t.lastDown,12,1),scale(x.closePos,0,100));
-  if(hits.N)quality.N=blend(scale(r.mult,1,3),scale(x.closePos,0,100));
-  if(!Number.isFinite(quality[best]))quality[best]=null;
-  add('成交量结构',15,scale(quiet[best]??r.q,1.1,.3),scale(x.upShare,30,65),scale(x.dry60,0,20),scale(x.udMean,.5,2));
-  add('形态质量',15,quality[best]);
-  add('相对强弱',15,scale(x.excess20,-8,8),scale(x.excess60,-15,15),scale(x.peer20,-8,8),scale(x.wide20,-8,8));
-  add('趋势改善',10,scale(x.slope,-8,4),scale(x.delta120,-4,4),scale(x.s250,-8,4),scale(100*(r.price/ma(60)-1),-8,6),scale(100*(ma(5)/ma(20)-1),-4,4));
-  add('板块及市场环境',5,scale(x.market,0,2),scale(x.hot5,0,8));
-  const cap=Math.min(...[x.resistance,x.pressure,x.gap,x.ma120,x.ma250].filter(a=>a>r.price));
-  const floor=Math.max(...[x.support,x.floor].filter(a=>a>0&&a<r.price));
-  add('潜在价格空间',5,scale(100*(cap/r.price-1),0,15),scale(100*(1-floor/r.price),12,1));
-  const max=parts.reduce((a,b)=>a+b.max,0);
-  const score=Math.round(100*parts.reduce((a,b)=>a+(b.value??0),0)/max);
-  return {score,best:models[best],grade:grade(score),available:Math.round(max*10)/10,parts};
+function grade(s){return s>=90?'S':s>=80?'A':s>=70?'B':s>=60?'C':'D'}
+function stage(h){
+ return h.J||h.G?'启动确认':h.H?'回踩观察':h.E||h.F?'趋势跟踪':h.D||h.I?'首次异动':h.A||h.B||h.C?'低位潜伏':'短线事件';
+}
+function rate(r,h,p=defaults){
+ if(!Object.keys(h).length)return {};
+ const x=r.research||{},z=levels(r),s=stage(h);
+ const parts=[];
+ function group(label,weight,...v){
+   const ok=v.filter(finite),max=weight*ok.length/v.length;
+   parts.push({label,weight,max,value:max?max*mean(ok):null});
+ }
+ group('位置与分位',30,scale(r.pos,60,0),scale(x.rank250??r.rank,65,0),scale(r.dd,0,60));
+ group('低点与波动',40,scale(x.lift,-5,4),scale(x.contraction,1.4,.55),scale(x.spread,16,2),scale(x.base,10,90));
+ group('缩量质量',30,scale(h.H?breakout(r,p)?.quiet:h.D?r.q1:r.q,1.1,.3),scale(x.volRank250??x.volRankAvailable,65,0));
+ group('量价配合',35,scale(x.udMean,.6,2),scale(x.upShare,30,65),scale(x.closePos,20,85));
+ group('持续性',35,scale(x.slope,-6,4),scale(x.rsChange,-6,6),scale(x.excess20,-8,8));
+ group('有效启动',30,Number(!!(h.J||h.G||h.E||h.F||h.D||h.I||h.H)),scale(x.upLoud,0,5),
+     finite(x.downLoud)?scale(x.downLoud,5,0):null);
+ group('盈亏空间',55,scale(z.ratio,0,3),scale(z.room,0,15));
+ group('市场与板块',20,scale(x.market,0,2),scale(sector(x),0,100));
+ group('结构风险',25,finite(x.slope)?scale(x.slope,-7,1):null,finite(x.lift)?scale(x.lift,-5,1):null,
+      finite(x.closePos)?Number(!(r.pct<0&&r.mult>=1.5)&&!(x.upper>45)):null);
+ const weights={'低位潜伏':[.7,.15,.15],'回踩观察':[.3,.3,.4],'短线事件':[.1,.5,.4]}[s]||[.2,.45,.35];
+ const block=i=>Math.round(parts.slice(i,i+3).reduce((a,b)=>a+(b.value??0),0));
+ const [baseScore,launchScore,tradeScore]=[0,3,6].map(block);
+ const total=key=>parts.reduce((a,b,i)=>a+weights[Math.floor(i/3)]*(b[key]||0),0);
+ const score=Math.round(total('value')),available=+total('max').toFixed(1);
+ const ready=!!(h.J||h.G||h.H||h.E||h.I)&&!falling(r)&&z.ratio>=p.minR&&
+   !['高','待核验',undefined].includes(r.finance?.risk)&&x.market!==0&&finite(x.market);
+ return {score,available,parts,grade:grade(score),baseScore,launchScore,tradeScore,stage:s,
+   review:ready?'待复核':!finite(z.ratio)?'空间待核':z.ratio<p.minR?'空间不足':'观察',
+   individual:'底部 '+baseScore+' · 启动 '+launchScore+' · 交易 '+tradeScore,best:s};
 }
 function context(r,p=defaults){
   const x=r.research||{};
   const base=r.volumes.slice(-60,-20).sort((a,b)=>a-b);
   const median=(base[19]+base[20])/2;
-  const dryDays=r.volumes.slice(-20).filter(v=>v<median).length;
+  const dryDays=r.volumes.length<60?null:r.volumes.slice(-20).filter(v=>v<median).length;
   let trend='待核实';
   if([x.slope,x.longSlope,x.lift,x.ma60].every(Number.isFinite)){
     if(x.slope<0&&x.longSlope<0&&r.price<x.ma60)trend='中长期下行';
     else if(x.lift>=0&&x.slope>=0&&r.price>=x.ma60)trend='低点企稳';
     else trend='趋势分化';
   }
-  const room=x.resistance>r.price?100*(x.resistance/r.price-1):null;
-  const distance=x.support>0&&x.support<r.price?100*(1-x.support/r.price):null;
   const source=r.provider==='sina'?'新浪前复权':'腾讯前复权';
   const k=launch(r,p),t=r.limits||{},f=r.finance||{};
   const flags=[];
@@ -154,7 +146,8 @@ function context(r,p=defaults){
   if(r.mult>=2&&x.upper>45)flags.push('放量长上影');
   if(t.j==='前60日待核验')flags.push('首板历史待核验');
   if(r.mult>=2&&r.pct>=1&&x.closePos>=80)flags.push('放量收近高位');
-  return {trend,dryDays,room,distance,source,risk:f.risk||'待核验',alerts:flags.join(' · '),
+  if(r.turn!=null&&r.turn<p.turn)flags.push("低换手");
+  return {trend,dryDays,...levels(r),sectorScore:sector(x),sample:x.sample,source,risk:f.risk||'待核验',alerts:flags.join(' · '),
     financeTags:(f.tags||[]).join(' · '),todayTurn:x.todayTurn,preTurn:k?.turn,turnMult:k?.turnMult,
     preQuiet:k?.quiet,loudRun:x.loudRun,up30:t.up30,up60:t.up60,up120:t.up120,up250:t.up250,
     lastUp:t.lastUp,lastDown:t.lastDown,chain:t.chain,limitDays:t.observed};

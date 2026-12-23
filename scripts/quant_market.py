@@ -89,8 +89,6 @@ def parse_quote(payload, sym, asof):
                          vol*10000/shares if shares>0 else None))
     if not bars or bars[-1][0]!=asof or abs(bars[-1][3]-float(qt[3]))>.011:
         raise ValueError('收盘价或末日成交信息不符')
-    if len(bars)<750:
-        raise Skip('有效日线不足750根')
     if len(qt)>38 and qt[38] and shares>0:
         if abs(float(qt[38])-bars[-1][-1])>max(.06,.1*float(qt[38])):
             bars=[(*b[:-1],None) for b in bars]
@@ -155,8 +153,6 @@ def alternate_history(sym,day,qt,daily,adjustment):
             or qt[30][:8]!=day.replace('-','') or qt[30][8:14]<'150000'):
         raise ValueError('备用日线日期、代码或复权资料异常')
     bars=adjusted_rows(day,daily,adjustment)
-    if len(bars)<750:
-        raise ValueError('备用历史不足，不据此判断上市时间')
     if (any(abs(bars[-1][i]-float(qt[j]))>.001 for i,j in ((2,3),(3,33),(4,34)))
             or abs(bars[-1][5]-float(qt[6]))>2):
         raise ValueError('备用日线与收盘快照不符')
@@ -248,18 +244,11 @@ class Market:
         obj=merged or self.download(code,day,old)
         self.providers[code]=obj.get('provider','tencent')
         # Cache short histories too, so new listings need not be downloaded daily.
-        try:
-            result=parse_quote(obj,sym,day)
-        except Skip as exc:
-            if str(exc)!='有效日线不足750根':
-                raise
-            result=None
+        result=parse_quote(obj,sym,day)
         p.parent.mkdir(exist_ok=True,parents=True)
         tmp=p.with_suffix('.tmp')
         tmp.write_bytes(gzip.compress(json.dumps(obj).encode(),compresslevel=2))
         tmp.replace(p)
-        if result is None:
-            raise Skip('有效日线不足750根')
         return result
 
     def equity(self,code,day):
@@ -273,7 +262,7 @@ def history(obj,sym):
 
 def merge_quotes(old,tail,sym):
     before,after=history(old,sym),history(tail,sym)
-    if not after or len(before)<750 or before[-1][0]>after[-1][0]:
+    if not after or not before or before[-1][0]>after[-1][0]:
         return None
     overlap=[r for r in after if r[0]<=before[-1][0]]
     if len(overlap)<5 or [r[:6] for r in before[-len(overlap):]]!=[r[:6] for r in overlap]:

@@ -90,29 +90,30 @@ def reports(source,rows,previous,day):
     pending=[]
     for r in rows:
         prior=old.get(r['code'],{})
-        if prior.get('finance') and prior.get('period')==r['period']:
+        if prior.get('finance') and prior.get('period')==r['period'] and prior.get('notice')==r.get('notice'):
             r['finance']=prior['finance']
         if not r.get('finance',{}).get('complete'):
             pending.append(r)
-    failed=0
-    for i in range(0,len(pending),40):
-        batch=pending[i:i+40]
-        bycode={r['code']:[] for r in batch}
-        for kind in FIELDS:
-            try:
-                for item in load_reports(source,list(bycode),day,kind):
-                    if item['SECURITY_CODE'] in bycode:
+    from concurrent.futures import ThreadPoolExecutor
+    def read(pair):
+        batch,kind=pair
+        try:
+            return load_reports(source,batch,day,kind)
+        except Exception as exc:
+            print('财务趋势缺项',kind,type(exc).__name__)
+            return []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for i in range(0,len(pending),40):
+            batch=pending[i:i+40]
+            bycode={r['code']:[] for r in batch}
+            for results in pool.map(read,[(list(bycode),k) for k in FIELDS]):
+                for item in results:
+                    if item.get('SECURITY_CODE') in bycode:
                         bycode[item['SECURITY_CODE']].append(item)
-                failed=0
-            except Exception as exc:
-                print('财务趋势缺项',kind,type(exc).__name__)
-                failed+=1
-                if failed>=3:
-                    return
-        for r in batch:
-            try:
-                f=trend(bycode[r['code']],day,r['period'])
-                if f['complete'] or not r.get('finance'):
-                    r['finance']=f
-            except (KeyError,TypeError,ValueError):
-                continue
+            for r in batch:
+                try:
+                    f=trend(bycode[r['code']],day,r['period'])
+                    if f['complete'] or not r.get('finance'):
+                        r['finance']=f
+                except (KeyError,TypeError,ValueError):
+                    continue

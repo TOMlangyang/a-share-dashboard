@@ -123,30 +123,66 @@ class QuantTest(unittest.TestCase):
         self.assertEqual(parse_equity({'result':{'data':[later,record]}},'000002','2025-12-31')[0],5)
 
     def test_models(self):
-        self.assertEqual(signals(features(fixture())),'A')
-        self.assertEqual(signals(features(fixture([10.5],[70]))),'AB')
-        self.assertEqual(signals(features(fixture([10.5],[69]))),'A')
-        self.assertEqual(signals(features(fixture([10.5],[69])),mult=1.9),'AB')
-        self.assertEqual(signals(features(fixture([10.05,10.1,10.12,10.18,10.35],[55]*5))),'AC')
-        self.assertEqual(signals(features(fixture([10.6,10.5,10.36,10.21],[120,45,42,37]))),'AD')
-        self.assertNotIn('D',signals(features(fixture([10.6,10.5,9.88,10.21],[120,45,42,37]))))
+        from quant_signals import technical
+        bars=fixture()
+        bars=[(d,hi+step,lo+step,c+step,v,t) for i,(d,hi,lo,c,v,t) in enumerate(bars)
+              for step in [2 if i<700 else 0]]
+        f=features(bars)
+        f['research'].update(technical(bars))
+        self.assertIn('A',signals(f))
+        self.assertNotIn('A',signals(f,dd=70))
+        f['research'].update(volRank250=8)
+        self.assertIn('B',signals(dict(f,dd=3,age=1)))
+        f['research'].update(slope=-1,longSlope=-1,ma60=11)
+        self.assertFalse(signals(f))
         self.assertFalse(signals(features(fixture([13-i*.05 for i in range(60)]))))
-        self.assertFalse(signals(features(fixture()),dd=70))
 
     def test_latest_break_and_expansion(self):
         f=features(fixture([10.6,10.5,10.36,10.21],[120,45,42,37]))
+        f['breaks'][0].update(rank=13)
         f['breaks'].insert(0,dict(f['breaks'][0],mult=1.9,held=False))
-        self.assertIn('D',signals(f))
-        self.assertNotIn('D',signals(f,mult=1.8))
-        f['pos']=33
-        self.assertFalse(signals(f))
-        self.assertIn('D',signals(f,pos=35))
+        self.assertIn('H',signals(f))
+        self.assertNotIn('H',signals(f,mult=1.8))
+        f.update(pos=55,reb=50,age=0)
+        self.assertIn('H',signals(f))
+        f['breaks'][1]['pos']=38
+        self.assertNotIn('H',signals(f))
+        self.assertIn('H',signals(f,pos=35))
+
+    def test_history_boundaries(self):
+        from quant import classify_price
+        from quant_context import measures,compare
+        from quant_signals import technical
+        for n in [1,2,5,19,20,21,25,39,40,41,59,60,61,80,120,140,250,500,749,750,751,800]:
+            bars=fixture()[-n:]
+            class Mock:
+                def quote(self,*a,**kw):
+                    return '样本',bars
+            state,f=classify_price(Mock(),'600001',bars[-1][0],False)
+            self.assertEqual(state,'候选')
+            f['research'].update(technical(bars))
+            compare(f,bars,{}, {}, [],[])
+            measures(bars)
+            self.assertEqual(f['research']['sample'],n)
+            self.assertEqual('rank750' in f['research'],n>=750)
+            self.assertEqual('ma250' in f['research'],n>=250)
+            self.assertEqual(f['mult'] is None,n<21)
+            self.assertEqual(f['q'] is None,n<40)
+            self.assertLess(f['age'],n)
+            json.dumps(f,allow_nan=False)
+        f=features(fixture()[-60:])
+        f['research'].update(technical(fixture()[-60:]))
+        f.update(pos=5,rank=10,reb=2,age=1,dd=5,q=.6)
+        f['research']['volRankAvailable']=5
+        self.assertIn('B',signals(f))
+        self.assertEqual(features(fixture())['age'],619)
 
     def test_same_day_expansion(self):
         f=features(fixture([10.2,10.1,10.3,10.2,10.4],[32,77,32,80,54]))
         self.assertGreater(f['five'],1.5)
         self.assertFalse(f['rising'])
-        self.assertNotIn('C',signals(dict(f,rising=True)))
+        f['research'].update(before5=dict(pos=10,reb=10),closePos=85)
+        self.assertNotIn('E',signals(dict(f,rising=True)))
 
     def test_boards(self):
         from quant_info import boards
@@ -177,15 +213,15 @@ class QuantTest(unittest.TestCase):
         self.assertNotIn('industry',f)
         src="""const {evaluate,rate,grade}=require('./data/quant/model.js');
         const assert=require('assert'),r=JSON.parse(require('fs').readFileSync(0,'utf8'));
-        const v=rate(r,evaluate(r));
+        const v=rate(r,{D:'测试'});
         assert.equal(v.parts.length,9);
-        assert.equal(v.parts.reduce((a,b)=>a+b.weight,0),100);
+        assert.equal(v.parts.reduce((a,b)=>a+b.weight,0),300);
         assert(v.score>=0&&v.score<=100);
         assert.equal(v.grade,grade(v.score));
         assert.deepEqual([90,89,80,70,60,59].map(grade),['S','A','A','B','C','D']);
-        assert.equal(v.score,rate({...r,industry:'test',equity:0,pe:-1},evaluate(r)).score);
+        assert.equal(v.score,rate({...r,industry:'test',equity:0,pe:-1},{D:'测试'}).score);
         delete r.research;
-        const old=rate(r,evaluate(r));assert(old.available<v.available&&Number.isFinite(old.score))"""
+        const old=rate(r,{D:'测试'});assert(old.available<v.available&&Number.isFinite(old.score))"""
         subprocess.run(['node','-e',src],input=json.dumps(f),text=True,check=True)
 
     def test_incremental(self):
@@ -213,6 +249,7 @@ class QuantTest(unittest.TestCase):
             decode_factors(encoded,'sh600002')
         def convert():
             return alternate_history(sym,'2025-12-31',qt,raw,factors)
+        self.assertEqual(len(parse_quote(alternate_history(sym,"2025-12-31",qt,raw[-30:],factors),sym,"2025-12-31")[1]),30)
         data=convert()
         name,bars=parse_quote(data,sym,'2025-12-31')
         self.assertEqual(bars[0][3],5)
@@ -268,15 +305,15 @@ class QuantTest(unittest.TestCase):
         f=features(fixture([10.6,10.5,10.36,10.21],[120,45,42,37]))
         src="""const {evaluate,rate,context}=require('./data/quant/model.js');
         const assert=require('assert'),r=JSON.parse(require('fs').readFileSync(0,'utf8'));
-        r.box=false;
+        r.box=false;r.breaks[0].rank=10;
         const hits=evaluate(r);
-        assert.deepEqual(Object.keys(hits),['D']);
+        assert.deepEqual(Object.keys(hits),['H']);
         const a=rate(r,hits);
-        assert.equal(a.best,'缩量回踩');
+        assert.equal(a.best,'回踩观察');
         r.q=1.1;
-        assert.equal(rate(r,hits).parts[3].value,a.parts[3].value);
+        assert.equal(rate(r,hits).parts[2].value,a.parts[2].value);
         r.breaks[0].quiet=.69;
-        assert(rate(r,hits).parts[3].value<a.parts[3].value);
+        assert(rate(r,hits).parts[2].value<a.parts[2].value);
         r.research={slope:-3,longSlope:-5,ma60:12,lift:-2};
         const ctx=context(r);
         assert.equal(ctx.trend,'中长期下行');
@@ -293,13 +330,14 @@ class QuantTest(unittest.TestCase):
               for v in [60 if 765<=i<798 else r[4]]]
         f=features(bars)
         self.assertGreater(f['turn'],1)
-        self.assertEqual(signals(f),'')
         f['research'].update(technical(bars,10.5))
-        self.assertEqual(signals(f),'K')
-        self.assertEqual(signals(f,turn=0),'K')
+        f['research'].update(before5=dict(pos=5,reb=10),closePos=90)
+        self.assertIn('E',signals(f))
+        self.assertIn('E',signals(f,turn=0))
         self.assertAlmostEqual(f['research']['launches'][0]['turnMult'],3)
-        self.assertFalse(signals(f,mult=3.1))
-        self.assertFalse(signals(f,quiet=.5,turn=.5))
+        self.assertNotIn('E',signals(f,mult=3.1))
+        self.assertNotIn('E',signals(f,quiet=.5,turn=.5))
+        self.assertNotIn('E',signals(dict(f,pct=-3)))
         self.assertIsNone(f['research'].get('hold3'))
         self.assertFalse(technical(fixture([10.5],[180]))['launches'])
 
@@ -326,30 +364,36 @@ class QuantTest(unittest.TestCase):
         f['research'].update(technical(bars))
         src="""const {evaluate,rate}=require('./data/quant/model.js');
         const assert=require('assert'),base=JSON.parse(require('fs').readFileSync(0,'utf8'));
+        const z={pos:15,dd:25,age:2,reb:8,rank:10},strong={mult:2.5,pct:3,strong:true,previous:0};
         const cases={
-        E:[{hot5:5,peer20:-4,peer5:2,ma20:9},{},{mult:1.6,pct:2}],
-        F:[{ret20:1,excess20:6,peer20:4,defense:1,freshLow:false,rsChange:2,udMean:2}],
-        G:[{volRank250:5,volatilityRank:8,base:80,freshLow:false,spread:2}],
-        H:[{cross:[{line:'MA120',mult:2.3,days:3}]}],
-        I:[{reclaim:{line:9.9,days:2}}],
-        J:[{},{j:'已确认',pull:6,pullRatio:.4}],
-        K:[{launches:[{peak:3,loud:2,gain:3,span:2,quiet:.5}]}],
-        L:[{ret20:3},{repeat:true,upCount:3}],
+        C:[{vcp:true},{},{...z}],
+        D:[{before:z,closePos:82,mult60:1.9},{},strong],
+        F:[{ret20:1,excess20:6,peer20:4,defense:1,freshLow:false,rsChange:2,udMean:2,peerCount:12,ma20:9},{},z],
+        G:[{before:z,closePos:80,break60:true,platform:9},{},strong],
+        I:[{reclaim:{line:9.9,days:2},closePos:85},{},{...z,...strong}],
+        J:[{second:[{...z,days:6,mult:3,quiet:.6,high:9}],closePos:80},{},strong],
+        K:[{},{j:'已确认',pull:6,pullRatio:.4}],
+        L:[{ret20:3},{repeat:true,upCount:3},z],
         M:[{},{repair:true,lastDown:3}],
         N:[{},{recapture:true},{mult:2}]};
         for(const [s,[data,limits,over]] of Object.entries(cases)){
-          const r={...base,...over,research:{...base.research,...data},limits};
+          const r={...base,...over,research:{...base.research,rank250:10,rank500:10,rank750:10,...data},limits};
           const hits=evaluate(r);
           assert(hits[s],s);
-          const a=rate(r,hits),one=rate(r,{[s]:hits[s]});
-          assert(one.score>=0&&one.score<=100&&one.parts.length===9);
-          assert.equal(a.score,Math.max(...Object.keys(hits).map(k=>rate(r,{[k]:hits[k]}).score)));
+          const a=rate(r,hits);
+          assert(a.score>=0&&a.score<=100&&a.parts.length===9);
           assert.equal(rate({...r,finance:{risk:'高'}},hits).score,a.score);
-          assert(!evaluate({...r,dd:3})[s]);
+          if(s==='D'){
+            assert(!evaluate({...r,previous:2.1}).D);
+            assert(!evaluate({...r,pct:-2}).D);
+            assert(!evaluate({...r,research:{...r.research,upper:50}}).D);
+          }
         }
-        assert(!evaluate({...base,limits:{j:'前60日待核验'}}).J);
-        assert(!evaluate({...base,research:{hot5:10,peer20:-5,peer5:-1}}).E);
-        assert(!evaluate({...base,research:{cross:[{line:'MA120',mult:1.1,days:0}]}}).H);"""
+        assert(!evaluate({...base,limits:{j:'前60日待核验'}}).K);
+        assert(!evaluate({...base,research:{peerCount:2,peer20:4}}).F);
+        const ctx=require('./data/quant/model.js').context({...base,research:{support:9,pressure:10.5,resistance:12}});
+        assert.equal(ctx.p1,10.5);assert.equal(ctx.p2,12);
+        assert(ctx.ratio<1);"""
         subprocess.run(['node','-e',src],input=json.dumps(f),text=True,check=True)
 
     def test_finance_trends(self):

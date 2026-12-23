@@ -77,14 +77,14 @@ def board_signal(code,days,calendar,bars):
     if ups:
         j=ups[0]
         i=index.get(calendar[j])
-        if i is not None and i>=250 and 5<=j<=30:
+        if i is not None and i>=20 and 5<=j<=30:
             pull=100*(1-c[-1]/max(h[i:]))
             ratio=fmean(v[-3:])/v[i]
             prev=c[i-1]
-            lo,hi=min(l[max(0,i-750):i]),max(h[max(0,i-750):i])
+            lo,hi=min(l[:i]),max(h[:i])
             if hi>lo:
                 q.update(pull=pull,pullRatio=ratio)
-                valid=(prev<=lo+.25*(hi-lo) and prev<=.6*hi and
+                valid=(prev<=lo+.40*(hi-lo) and
                     v[i]>=2*fmean(v[i-20:i]) and 5<=pull<=15 and .3<=ratio<=.5
                     and min(c[i:])>=.98*min(l[i-20:i]) and not any(j<k<=j+60 for k in ups))
                 if valid:
@@ -96,7 +96,7 @@ def board_signal(code,days,calendar,bars):
             q['repair']=True
     if broken and 1<=broken[0]<=5:
         i=index.get(calendar[broken[0]])
-        if i and c[-1]>h[i] and c[-2]<=h[i] and v[-1]>=1.2*fmean(v[-21:-1]):
+        if i and len(c)>=21 and c[-1]>h[i] and c[-2]<=h[i] and v[-1]>=1.2*fmean(v[-21:-1]):
             q['recapture']=True
     return clean(q)
 
@@ -117,10 +117,19 @@ def broad(source,day):
 
 def measures(bars):
     dates,h,l,c,v,t=zip(*bars)
-    z=dict(green=c[-1]>c[-2],above20=c[-1]>fmean(c[-20:]),above60=c[-1]>fmean(c[-60:]),
-           high=c[-1]>max(c[-251:-1]),low=c[-1]<min(c[-251:-1]))
+    z={}
+    if len(c)>1:
+        z['green']=c[-1]>c[-2]
+    for m in (20,60):
+        if len(c)>=m:
+            z['above'+str(m)]=c[-1]>fmean(c[-m:])
+    if len(c)>=251:
+        z.update(high=c[-1]>max(c[-251:-1]),low=c[-1]<min(c[-251:-1]))
+    if len(c)>=10:
+        z['amount']=sum(a*b for a,b in zip(c[-5:],v[-5:]))/sum(a*b for a,b in zip(c[-10:-5],v[-10:-5]))
     for n in (5,20,60,120):
-        z[n]=(dates[-n-1],pct(c[-1],c[-n-1]))
+        if len(c)>n:
+            z[n]=(dates[-n-1],pct(c[-1],c[-n-1]))
     return z
 
 
@@ -129,13 +138,14 @@ def compare(row,bars,prices,wide,days,calendar):
     x=row['research']
     dates,h,l,c,v,t=zip(*bars)
     for n in (5,20,60,120):
+        if len(c)<=n: continue
         start=dates[-n-1]
         ret=pct(c[-1],c[-n-1])
         x['ret'+str(n)]=round(ret,4)
         for key,ref in [('excess',prices),('wide',wide)]:
             if start in ref and dates[-1] in ref:
                 x[key+str(n)]=round(ret-pct(ref[dates[-1]],ref[start]),4)
-    if prices and all(d in prices for d in dates[-41:]):
+    if len(c)>=41 and prices and all(d in prices for d in dates[-41:]):
         daily=[(pct(c[i],c[i-1]),pct(prices[dates[i]],prices[dates[i-1]])) for i in range(-20,0)]
         for key,direction in [('defense',-1),('rally',1)]:
             values=[a-b for a,b in daily if direction*b>0]
@@ -151,8 +161,11 @@ def market_summary(sample,days):
         return {}
     out={'size':len(sample)}
     for k in ('green','above20','above60','high','low'):
-        number=sum(r[k] for r in sample.values())
-        out[k]=number if k in ('high','low') else round(number*100/len(sample),1)
+        values=[r[k] for r in sample.values() if k in r]
+        if not values: continue
+        number=sum(values)
+        out[k]=number if k in ('high','low') else round(number*100/len(values),1)
+    if not all(k in out for k in ('green','above20','above60')): return {}
     out['heat']=round(.4*out['green']+.3*out['above20']+.3*out['above60'])
     out['state']='偏强' if out['heat']>=65 else '偏弱' if out['heat']<=35 else '震荡'
     for key in ('up','down','broken'):
@@ -184,11 +197,24 @@ def peers(rows,sample,cap,groups,days):
         if hot and group:
             x['hot5']=hot[group[:4]]
         same=[k for k in members.get(group,[]) if k!=code]
+        if len(same)>=10 and 20 in sample[code]:
+            peers=[k for k in same if all(n in sample[k] and sample[k][n][0]==sample[code][n][0] for n in (5,20))]
+            if len(peers)>=10:
+                x['sectorN']=len(peers)
+                x['sectorBreadth']=round(100*fmean(sample[k]['green'] for k in peers),2)
+                x['sectorFlow']=round(fmean(min(5,sample[k]['amount']) for k in peers),3)
+                for m in (5,20):
+                    if x.get('wide'+str(m)) is not None:
+                        x['sectorRS'+str(m)]=round(fmean(sample[k][m][1] for k in peers)-sample[code][m][1]+x['wide'+str(m)],3)
+                if len(days)>=5 and all('up' in day for day in days[:5]):
+                    x['sectorUp']=round(100*fmean(any(k in day['up'] for day in days[:5]) for k in peers),3)
+                    x['sectorRepeat']=round(100*fmean(sum(k in day['up'] for day in days[:5])>=2 for k in peers),3)
         sizes=[k for k in cap if k!=code and .7<=cap[k]/cap[code]<=1.3] if code in cap else []
         for name,keys in [('peer',same),('size',sizes)]:
             for n in (5,20,60,120):
+                if n not in sample[code]: continue
                 start,ret=sample[code][n]
-                perf=[sample[k][n][1] for k in keys if sample[k][n][0]==start]
+                perf=[sample[k][n][1] for k in keys if n in sample[k] and sample[k][n][0]==start]
                 if n==20:
                     x[name+'Count']=len(perf)
                 if len(perf)>=3:

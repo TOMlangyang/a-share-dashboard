@@ -3,11 +3,12 @@ const el=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(x,unit='')=>x==null?'—':Number(x).toFixed(2)+unit;
 const palette=[['#dae5f1','#45648b'],['#f0dcdb','#ac525c'],['#e9e0f2','#755695'],['#d9eae3','#396e5c']];
-const captions=['横盘缩量或低换手','突破近期成交量门槛','五日量价同步走强','回调守住突破平台','热点行业内转强','抗跌并跑赢同行','地量与低波动','放量突破长期线','收复原支撑','首次涨停后缩量','启动后量能延续','间隔涨停','收复跌停前价格','突破炸板日高点'];
-const params={...defaults}, storage='mainboard.quant.v1';
+const captions=['深度回撤后低点企稳','低量与均线收敛','波幅收窄 · 低点抬高','首次放量收强','多个交易日量价走强','抗跌并跑赢同行','收盘突破前60日高点','回调守住突破平台','快速收复原支撑','缩量整理后再突破','首板后缩量','活跃度提示','独立核查事件风险','收复炸板日高点'];
+let pool='';
+const params={...defaults}, storage='mainboard.quant.v2';
 let current=null,prior=null,matched=[],visible=[],tab='',order='score',direction=-1,page=1,seq=0,events={};
-const columns={code:'股票 / 代码',score:'评分',shape:'形态',sector:'行业 / 概念',risk:'财务风险',trend:'趋势',change:'变化',price:'收盘价',pct:'涨跌 %',pos:'位置 %',dd:'回撤 %',age:'距前高 / 日',mult:'放量倍数',q:'缩量比',todayTurn:'今日换手 %',turn:'20日均换手 %',preTurn:'启动前换手 %',turnMult:'换手放大倍数',loudRun:'连续放量日',dryDays:'低量天数',room:'距压力 %',distance:'距支撑 %',event:'同日看板'};
-const textCols=['risk','loudRun','code','change','shape','sector','trend','dryDays','event','age'];
+const columns={code:'股票 / 代码',score:'阶段分',shape:'形态',stage:'阶段',review:'交易观察',ratio:'盈亏比 R',baseScore:'底部',launchScore:'启动',tradeScore:'交易',sample:'有效日线',sectorScore:'板块强度',sector:'行业 / 概念',risk:'财务风险',trend:'趋势',change:'变化',price:'收盘价',pct:'涨跌 %',pos:'位置 %',dd:'回撤 %',age:'距前高 / 日',mult:'放量倍数',q:'缩量比',todayTurn:'今日换手 %',turn:'20日均换手 %',preTurn:'启动前换手 %',turnMult:'换手放大倍数',loudRun:'连续放量日',dryDays:'低量天数',room:'距压力 %',distance:'距支撑 %',event:'同日看板'};
+const textCols=['stage','review','sample','risk','loudRun','code','change','shape','sector','trend','dryDays','event','age'];
 const pageSize=20;
 try{
  const saved=JSON.parse(localStorage.getItem(storage));
@@ -36,41 +37,57 @@ function classify(snap){
    const themes=(r.themes||[]).join('+');
    const sector=[r.industry,themes].filter(Boolean).join(' · ')||'待核实';
    const shape=Object.keys(hits).map(k=>models[k]).join('+');
-   return [r.code,{...r,...context(r,params),...rate(r,hits,params),themes,sector,shape,hits,signal:Object.keys(hits).join(''),date:snap.date}];
+   const ctx=context(r,params),signal=Object.keys(hits).join('');
+   const core=/[A-J]/.test(signal),eventOnly=/[K-N]/.test(signal);
+   const rating=signal?rate(r,hits,params):{parts:[],available:0,stage:falling(r)?'下行观察':'无信号',review:'观察'};
+   return [r.code,{...r,...ctx,...rating,themes,sector,shape,hits,signal,core,eventOnly,date:snap.date}];
  }));
 }
 function recompute(){
  const last=classify(prior),today=classify(current);
  const before=new Set(prior?.checked),now=new Set(current?.checked);
+ const subset=(r,scope)=>!r?'':scope==='events'?r.signal.replace(/[A-J]/g,''):scope==='data'?r.signal:r.signal.replace(/[K-N]/g,'');
+ const scope=el('screen').value;
  matched=[];
  for(const r of today.values()){
-   if(!r.signal)continue;
-   const prev=last.get(r.code)?.signal||'';
-   const change=!before.has(r.code)?'未比较':!prev?'新增':prev===r.signal?'延续':'转组';
-   matched.push({...r,prev,change,event:events[r.code]||''});
+
+   const prev=subset(last.get(r.code),scope),signal=subset(r,scope);
+   const change=!signal||!before.has(r.code)?'未比较':!prev?'新增':prev===signal?'延续':'转组';
+   matched.push({...r,prev,shown:signal,change,event:events[r.code]||''});
  }
  const removed=[];
  for(const r of last.values()){
-   if(r.signal && now.has(r.code) && !today.get(r.code)?.signal)
+   if(subset(r,scope)&&now.has(r.code)&&!subset(today.get(r.code),scope))
      removed.push({...r,change:'移出',event:''});
  }
- el('all').textContent='全部 '+(current?matched.length:'—');
- el('multi').textContent='多模型 '+(current?matched.filter(x=>x.signal.length>1).length:'—');
- el('cards').innerHTML=Object.entries(models).map(([k,label],i)=>{
+ const core=matched.filter(r=>r.core);
+ el('all').textContent='核心 '+(current?core.length:'—');
+ el('multi').textContent='多模型 '+(current?core.filter(x=>x.signal.replace(/[K-N]/g,'').length>1).length:'—');
+ const lost=[...last.values()].filter(r=>r.core&&now.has(r.code)&&!today.get(r.code)?.core);
+ const phases=['低位潜伏','首次异动','回踩观察','启动确认','趋势跟踪','移出'];
+ el('pools').innerHTML=phases.map(k=>'<button data-pool="'+k+'" aria-pressed="'+(k===pool)+'" '+(k==='移出'&&!prior?'disabled':'')+'>'+k+' · '+(!current||k==='移出'&&!prior?'—':(k==='移出'?lost:core.filter(r=>r.stage===k)).length)+'</button>').join('');
+ const cards=Object.entries(models).map(([k,label],i)=>{
    const count=matched.filter(r=>r.signal.includes(k)).length;
-   const absent=current&&((k==='J'&&!current.rows.some(r=>r.limits?.up60!=null))||
-    ('EF'.includes(k)&&!current.rows.some(r=>r.research?.peer20!=null))||
-    (i>3&&!current.rows.some(r=>r.research?.base!=null)));
+   const absent=current&&((k==='K'&&!current.rows.some(r=>r.limits?.up60!=null))||
+     (k==='F'&&!current.rows.some(r=>r.research?.peerCount>=10))||
+     (['C','D','E','G','J'].includes(k)&&current.engine!==2));
    return '<button data-tab="'+k+'" aria-pressed="'+(tab===k)+'" style="--t:'+palette[i%4][0]+';--c:'+palette[i%4][1]+'"><em>'+k+'</em><b>'+label+'</b><strong>'+ (current?(absent&&!count?'—':count):'—')+'</strong><small>'+captions[i]+'</small></button>';
- }).join('');
- if(el('change').value==='移出') matched=removed;
+ });
+ el('cards').innerHTML=cards.slice(0,10).join('');
+ el('events').innerHTML=cards.slice(10).join('');
+ el('eventCount').textContent='独立观察 · '+matched.filter(r=>r.eventOnly).length+' 只';
+ el('audit').textContent=!current?'':current.engine!==2?'旧版预筛快照，仅可复核当时留存的标的。缺少启动前特征的模型暂不可用。':
+ '本期通过 '+today.size+' 只，其中有效日线不足750日 '+matched.filter(r=>r.sample<750).length+' 只，核心入选 '+core.filter(r=>r.sample<750).length+' 只。';
+ if(el('change').value==='移出')matched=removed;
  filter();
 }
 function filter(){
  const mode=el('change').value,query=el('search').value.trim().toUpperCase().split(/[+＋\s]+/).filter(Boolean);
- visible=matched.filter(r=>(tab==='multi'?r.signal.length>1:r.signal.includes(tab)) &&
+ const scope=el('screen').value;
+ visible=matched.filter(r=>(scope==='core'?r.core:scope==='events'?r.eventOnly:scope==='ready'?r.review==='待复核':scope==='watch'?falling(r)&&low(r,params):true)&&
+   (!pool||pool==='移出'||r.stage===pool)&&(tab==='multi'?r.signal.replace(/[K-N]/g,'').length>1:r.signal.includes(tab)) &&
    (!mode||mode===r.change) && query.every(q=>[r.name,r.code,r.sector,r.shape,r.trend,r.risk,r.financeTags,r.alerts].some(s=>s.toUpperCase().includes(q))));
- el('all').setAttribute('aria-pressed',String(!tab));
+ el('all').setAttribute('aria-pressed',String(!tab&&scope==='core'&&!pool));
  el('multi').setAttribute('aria-pressed',String(tab==='multi'));
  visible.sort((a,b)=>{
    const x=a[order],y=b[order];
@@ -88,14 +105,14 @@ function render(){
    const cells=Object.keys(columns).map(k=>{
      let val=textCols.includes(k)?esc(r[k]??'—'):fmt(r[k]);
      if(k==='code')val='<button><b>'+esc(r.name)+'</b><small>'+esc(r.code)+'</small></button>';
-     if(k==='score')val='<strong class="score">'+r.score+'</strong><span class="grade">'+r.grade+'</span>'+(r.available<100?'<small class="scaled">折算</small>':'');
-     if(k==='shape')val=[...r.signal].map(s=>'<div><i>'+s+'</i>'+models[s]+'</div>').join('');
+     if(k==='score'&&r.score!=null)val='<strong class="score">'+r.score+'</strong><span class="grade">'+r.grade+'</span>'+(r.available<100?'<small class="scaled">缺项</small>':'');
+     if(k==='shape')val=[...r.signal].filter(s=>el('screen').value==='events'?s>='K':el('screen').value!=='core'||s<='J').map(s=>'<div><i>'+s+'</i>'+models[s]+'</div>').join('');
      if(k==='risk')val='<span class="'+(r.risk==='高'?'up':'')+'">'+esc(r.risk)+'</span>';
      if(k==='sector'){
        const tags=r.themes?r.themes.split('+'):[];
        val='<div class="sector" title="'+esc(r.sector)+'"><b>'+esc(r.industry||'行业待核实')+'</b><small>'+esc(tags.slice(0,2).join('+'))+(tags.length>2?' 等'+tags.length+'项':'')+'</small></div>';
      }
-     if(k==='change'&&r.change==='转组')val=esc(r.prev)+' → '+r.signal;
+     if(k==='change'&&r.change==='转组')val=esc(r.prev)+' → '+esc(r.shown);
      return '<td class="'+(k==='pct'?(r.pct>0?'up':r.pct<0?'down':''):'')+'">'+val+'</td>';
    });
    return '<tr data-index="'+((page-1)*pageSize+i)+'">'+cells.join('')+'</tr>';
@@ -107,19 +124,26 @@ function render(){
  el('csv').disabled=!visible.length;
  el('message').hidden=!!visible.length;
  if(current){
-   const pending=tab==='J'?current.rows.filter(r=>r.limits?.j==='前60日待核验'&&low(r,params)):[];
+   const pending=tab==='K'?current.rows.filter(r=>r.limits?.j==='前60日待核验'):[];
    const show=pending.length&&!el('search').value.trim()&&!el('change').value;
    el('message').textContent=show?'首板前后记录不完整，前60日仍需核验。未计入的线索有 '+pending.slice(0,5).map(r=>r.code+' '+r.name).join('、')+(pending.length>5?' 等 '+pending.length+' 只':''):
-    tab==='J'&&!current.rows.some(r=>r.limits?.up60!=null)?'此前60个交易日的涨停记录不完整，暂无法确认首板。':current.partial?'已核验样本暂无匹配，仍有股票待查。':'当前条件下没有匹配的股票';
+    tab==='K'&&!current.rows.some(r=>r.limits?.up60!=null)?'此前60个交易日的涨停记录不完整，暂无法确认首板。':current.partial?'已核验样本暂无匹配，仍有股票待查。':'当前条件下没有匹配的股票';
  }
 }
-el('cards').onclick=e=>{
+function choose(k='',phase='',scope='core'){
+ tab=k;pool=phase;el('screen').value=scope;
+ el('change').value=phase==='移出'?'移出':'';
+ el('search').value='';recompute();
+}
+el('pools').onclick=e=>{const k=e.target.dataset.pool;if(k)choose('',pool===k?'':k)};
+el('cards').onclick=el('events').onclick=e=>{
  const k=e.target.closest('button')?.dataset.tab;
- if(k){tab=tab===k?'':k;recompute()}
+ if(k)choose(tab===k?'':k,'',k>='K'?'events':'core');
 };
-el('multi').onclick=()=>{tab='multi';recompute()};
-el('all').onclick=()=>{tab='';el('change').value='';el('search').value='';recompute()};
-el('change').onchange=recompute;
+el('multi').onclick=()=>choose('multi');
+el('all').onclick=()=>choose();
+el('screen').onchange=()=>choose('','',el('screen').value);
+el('change').onchange=()=>{pool='';recompute()};
 el('search').oninput=filter;
 el('headers').onclick=e=>{
  const k=e.target.dataset.sort;
@@ -129,32 +153,33 @@ el('prev').onclick=()=>{page--;render()};
 el('next').onclick=()=>{page++;render()};
 function chart(r){
  const hi=Math.max(...r.closes),lo=Math.min(...r.closes),peak=Math.max(...r.volumes)||1;
- const x=i=>5+i*410/59,y=p=>14+104*(hi-p)/(hi-lo||1);
+ const x=i=>5+i*410/Math.max(1,r.closes.length-1),y=p=>14+104*(hi-p)/(hi-lo||1);
  const points=r.closes.map((c,i)=>x(i)+','+y(c)).join(' ');
  const bars=r.volumes.map((v,i)=>'<rect x="'+(x(i)-2)+'" y="'+(186-v*48/peak)+'" width="4" height="'+(v*48/peak)+'" fill="'+(r.closes[i]>=r.closes[i-1]?'#c57078':'#67a08c')+'"/>').join('');
- return '<svg viewBox="0 0 420 194" role="img" aria-label="最近60个交易日收盘价与成交量"><path d="M0 14H420M0 66H420M0 118H420" stroke="#dedddd"/><polyline points="'+points+'" fill="none" stroke="#496b98" stroke-width="2.2"/>'+bars+'</svg>';
+ return '<svg viewBox="0 0 420 194" role="img" aria-label="最近可用交易日收盘价与成交量"><path d="M0 14H420M0 66H420M0 118H420" stroke="#dedddd"/><polyline points="'+points+'" fill="none" stroke="#496b98" stroke-width="2.2"/>'+bars+'</svg>';
 }
 el('list').onclick=e=>{
  const r=visible[e.target.closest('tr')?.dataset.index];if(!r)return;
  el('name').textContent=r.name+' · '+r.code;
  const x=r.research||{},f=r.finance||{},t=r.limits||{};
  const groups=detailGroups(r);
- const metrics={'低量天数':r.dryDays+' / 20','前高前涨幅':fmt(x.runup,'%'),'距最近支撑':fmt(r.distance,'%'),'距最近压力':fmt(r.room,'%'),'120 日分位':fmt(x.rank120,'%'),'250 日分位':fmt(x.rank250,'%'),'500 日分位':fmt(x.rank500,'%'),'750 日分位':fmt(x.rank750,'%'),
+ const metrics={'低量天数':r.dryDays==null?'—':r.dryDays+' / 20','前高前涨幅':fmt(x.runup,'%'),'距最近支撑':fmt(r.distance,'%'),'距最近压力':fmt(r.room,'%'),'120 日分位':fmt(x.rank120,'%'),'250 日分位':fmt(x.rank250,'%'),'500 日分位':fmt(x.rank500,'%'),'750 日分位':fmt(x.rank750,'%'),
  '波动率比':fmt(x.contraction),'均线离散度':fmt(x.spread,'%'),'低点抬升':fmt(x.lift,'%'),
  '上涨日量占比':fmt(x.upShare,'%'),'60 日均线变化':fmt(x.slope,'%'),'250 日均线变化':fmt(x.longSlope,'%'),'60 日均价':fmt(x.ma60,' 元'),'20 日超额':fmt(x.excess20,' 个百分点'),'60 日超额':fmt(x.excess60,' 个百分点'),
- '近端支撑':fmt(x.support,' 元'),'近端压力':fmt(x.resistance,' 元'),'距年低涨幅':fmt(r.reb,'%'),'距前高':r.age+' 个交易日','昨日缩量比':fmt(r.q1),'5日放量倍数':fmt(r.five),'20日均换手':fmt(r.turn,'%'),'归母净资产':fmt(r.equity,' 亿元')};
+ '第一支撑':fmt(r.s1,' 元'),'第一压力':fmt(r.p1,' 元'),'距近期低点':fmt(r.reb,'%'),'距前高':r.age+' 个交易日','昨日缩量比':fmt(r.q1),'5日放量倍数':fmt(r.five),'20日均换手':fmt(r.turn,'%'),'归母净资产':fmt(r.equity,' 亿元')};
  el('detail').innerHTML='<p class="sub">'+esc(r.date)+' · '+esc(r.change)+' · 收盘 '+fmt(r.price)+' 元 · '+esc(r.source)+'</p>'+
  '<div class="why tags"><b>'+esc(r.industry||'行业待核实')+'</b><br>'+esc(r.themes||'暂无明确概念')+
  (r.boardDate?'<small>板块采集于 '+esc(r.boardDate)+'</small>':'')+'</div>'+
  '<div class="why"><b>财务风险 · '+esc(r.risk)+'</b><p>'+esc(r.financeTags||'暂无已核实的变化标签')+'</p><small>仅据已披露财报 · 独立于技术分</small></div>'+
+ '<div class="why"><b>'+esc(r.stage)+' · '+esc(r.review)+'</b><p>支撑 '+fmt(r.s1)+' / '+fmt(r.s2)+'　压力 '+fmt(r.p1)+' / '+fmt(r.p2)+'</p><p>参考失效位 '+fmt(r.fail)+'　盈亏比 '+fmt(r.ratio)+'</p><small>按收盘价、第一压力、第一支撑下方1%及往返成本0.2%估算。跳空、滑点或无法卖出可能扩大损失。</small></div>'+
  (r.alerts?'<p class="why">'+esc(r.alerts)+'</p>':'')+
- '<div class="why"><div class="title"><h3>量价评分</h3><strong class="score">'+r.score+' 分 · '+r.grade+' 级</strong></div>'+
+ '<div class="why"><div class="title"><h3>阶段评分</h3><strong class="score">'+(r.score==null?'未触发':r.score+' 分 · '+r.grade+' 级')+'</strong></div>'+
  '<p class="sub">'+esc(r.trend)+' · '+esc(r.individual)+'</p>'+
  r.parts.map(t=>'<div class="part"><span>'+t.label+'</span><progress value="'+(t.value||0)+'" max="'+(t.max||t.weight)+'"></progress><span>'+(t.value==null?'缺项':t.value.toFixed(1)+' / '+Number(t.max.toFixed(1)))+'</span></div>').join('')+
- '<p class="sub">'+(r.available<100?'可用满分 '+r.available+'，已折算为百分制。':'')+'评分衡量形态匹配度，未经收益回测。</p></div>'+
+ '<p class="sub">'+(r.available<100?'可用满分 '+r.available+'，缺项不补分。':'')+'分项各100分，按阶段加权。评分不代表胜率。</p></div>'+
  Object.entries(r.hits).map(([k,v])=>'<div class="why"><b>'+k+' '+models[k]+'</b><br>'+esc(v)+'</div>').join('')+
  groups.map(([title,items])=>'<details><summary>'+title+'</summary><div class="metrics">'+Object.entries(items).map(([k,v])=>'<div><small>'+esc(k)+'</small><b>'+esc(v??'—')+'</b></div>').join('')+'</div></details>').join('')+
- '<h3>近 60 日收盘价与成交量</h3>'+chart(r)+'<p class="sub">收盘区间 '+fmt(Math.min(...r.closes))+' — '+fmt(Math.max(...r.closes))+' 元</p><div class="metrics">'+
+ '<h3>近 '+r.closes.length+' 日收盘价与成交量</h3>'+chart(r)+'<p class="sub">收盘区间 '+fmt(Math.min(...r.closes))+' — '+fmt(Math.max(...r.closes))+' 元</p><div class="metrics">'+
  Object.entries(metrics).map(([k,v])=>'<div><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('')+'</div><p class="sub">报告期 '+esc(r.period)+' · 公告日 '+esc(r.notice)+'</p>';
  el('drawer').showModal();
 };
@@ -162,13 +187,13 @@ el('close').onclick=()=>el('drawer').close();
 function downloadCSV(){
  if(!visible.length)return;
  const safe=v=>'"'+String(typeof v==='string'&&/^[=+@-]/.test(v)?"'"+v:v??'').replaceAll('"','""')+'"';
- const fields={date:'数据日期',name:'名称',...columns,code:'代码',grade:'评级',available:'可用满分',industry:'细分行业',themes:'概念',boardDate:'板块采集日',signal:'模型',individual:'分模型评分',alerts:'量价提示',financeTags:'财务标签',preQuiet:'启动前缩量比',limitDays:'个股涨停核验天数',up30:'30日涨停',up60:'60日涨停',up120:'120日涨停',up250:'250日涨停',chain:'已知最高连板',lastUp:'距已知涨停日',lastDown:'距已知跌停日',best:'计分形态',source:'历史行情',reason:'依据'};
- const researchFields={rank120:'120日分位%',rank250:'250日分位%',rank500:'500日分位%',rank750:'750日分位%',runup:'前高前涨幅%',contraction:'波动率比',spread:'均线离散度%',lift:'低点抬升%',upShare:'上涨日量占比%',slope:'60日线变化%',longSlope:'250日线变化%',excess20:'20日超额百分点',excess60:'60日超额百分点',support:'支撑',resistance:'压力'};
+ const fields={date:'数据日期',name:'名称',...columns,code:'代码',grade:'评级',available:'可用满分',industry:'细分行业',themes:'概念',boardDate:'板块采集日',signal:'模型',individual:'分项评分',s1:'支撑一',s2:'支撑二',p1:'压力一',p2:'压力二',fail:'参考失效位',alerts:'量价提示',financeTags:'财务标签',preQuiet:'启动前缩量比',limitDays:'个股涨停核验天数',up30:'30日涨停',up60:'60日涨停',up120:'120日涨停',up250:'250日涨停',chain:'已知最高连板',lastUp:'距已知涨停日',lastDown:'距已知跌停日',best:'计分形态',source:'历史行情',reason:'依据'};
+ const researchFields={rank120:'120日分位%',rank250:'250日分位%',rank500:'500日分位%',rank750:'750日分位%',runup:'前高前涨幅%',contraction:'波动率比',spread:'均线离散度%',lift:'低点抬升%',upShare:'上涨日量占比%',slope:'60日线变化%',longSlope:'250日线变化%',excess20:'20日超额百分点',excess60:'60日超额百分点',support:'局部低点',resistance:'局部高点'};
  const extra=r=>Object.assign({},...detailGroups(r).map(g=>g[1]));
- const keys=Object.keys(extra(visible[0]));
- const csv=[[...Object.values(fields),...Object.values(researchFields),...keys,...visible[0].parts.map(t=>t.label+'分')],...visible.map(r=>[
+ const keys=Object.keys(extra(visible[0])), parts=visible.find(r=>r.parts.length)?.parts||[];
+ const csv=[[...Object.values(fields),...Object.values(researchFields),...keys,...parts.map(t=>t.label+'分')],...visible.map(r=>[
    ...Object.keys(fields).map(k=>k==='reason'?Object.values(r.hits).join('；'):r[k]),
-   ...Object.keys(researchFields).map(k=>r.research?.[k]),...Object.values(extra(r)),...r.parts.map(t=>t.value==null?null:Number(t.value.toFixed(2)))
+   ...Object.keys(researchFields).map(k=>r.research?.[k]),...Object.values(extra(r)),...parts.map((_,i)=>r.parts[i]?.value==null?null:Number(r.parts[i].value.toFixed(2)))
  ])];
  const payload='\uFEFF'+csv.map(row=>row.map(safe).join(',')).join('\r\n');
  const a=document.createElement('a');
@@ -208,7 +233,7 @@ async function load(requested){
      const checked=new Set(obj.checked),codes=new Set(obj.rows.map(r=>r.code));
      if(checked.size!==obj.checked.length||codes.size!==obj.rows.length||!Array.isArray(obj.unknown)||
         obj.unknown.some(r=>checked.has(r.code))||obj.rows.some(r=>!checked.has(r.code)||
-        !/^(?:60[0135]|00[0123])\d{3}$/.test(r.code)||r.closes?.length!==60||r.volumes?.length!==60||
+        !/^(?:60[0135]|00[0123])\d{3}$/.test(r.code)||!Array.isArray(r.closes)||!Array.isArray(r.volumes)||!r.closes.length||r.closes.length>60||r.volumes.length!==r.closes.length||
         ![...r.closes,...r.volumes].every(x=>Number.isFinite(x)&&x>0)))throw Error('快照内容异常');
      return obj;
    };
@@ -216,7 +241,8 @@ async function load(requested){
    if(token!==seq)return;
    el('dates').replaceChildren(...days.map(d=>new Option(d+(draft&&d===preview.date?' · 部分':''),d,false,d===day)));
    el('dates').disabled=false;
-   current=snap;prior=snap.partial?null:old;
+   current=snap;prior=!snap.partial&&old&&old.engine===snap.engine?old:null;if(!prior&&pool==='移出')pool='';
+   if(prior&&pool==='移出')el('change').value='移出';
    if(market?.status==='verified'&&market.date===day){
      for(const [key,title] of Object.entries({up:'涨停',down:'跌停',broken:'炸板'}))
        for(const r of market.stocks[key]||[])events[r.code]=title;
@@ -272,7 +298,7 @@ function detailGroups(r){
  '近60日涨停':t.up60,'近120日涨停':t.up120,'近250日涨停':t.up250,'已知最高连板数':t.chain,
  '距最近已知涨停':t.lastUp,'距最近已知跌停':t.lastDown,'近60日跌停':t.down60,'近60日炸板':t.broken60,
  '涨停后回撤':pc(t.pull),'回调量比':fmt(t.pullRatio),'首板核查':t.j}],
- ['历史与筑底',{'样本日线数':x.sample,'1250日价格分位':pc(x.rank1250),'750日最大阶段涨幅':pc(x.swing),'阶段上涨天数':x.swingDays,
+ ['历史与筑底',{'样本日线数':x.sample,'缩量对照日数':x.quietRef,'可用价格分位':pc(r.rank),'成交量分位（最多250日）':pc(x.volRankAvailable),'板块比较样本':x.sectorN,'行业上涨占比':pc(x.sectorBreadth),'5日涨停覆盖':pc(x.sectorUp),'5日相对全指':fmt(x.sectorRS5),'20日相对全指':fmt(x.sectorRS20),'成交额估算倍数':fmt(x.sectorFlow),'1250日价格分位':pc(x.rank1250),'可用区间最大阶段涨幅':pc(x.swing),'阶段上涨天数':x.swingDays,
  '独立上涨轮次':x.cycles,'最长连涨':x.streak,'距该轮起点':pc(x.fromStart),'横盘日数（最多250）':x.base,
  '波动率分位':pc(x.volatilityRank),'分段低点':x.floors?.map(a=>fmt(a)).join(' → '),...lines}],
  ['相对强弱 · 超额百分点',{'行业组':f.group,'同行20日样本数':x.peerCount,'同市值20日样本数':x.sizeCount,'行业5日涨停次数':x.hot5,
@@ -284,3 +310,23 @@ function detailGroups(r){
  '资产负债率':pc(f.debt),'财报期':r.period,'公告日期':r.notice}]
  ];
 }
+
+async function study(){
+ const root=el('study');
+ try{
+   const a=await get('replay/study.json');
+   root.innerHTML='<p>'+esc(a.start)+' 至 '+esc(a.end)+'　固定抽样 '+a.total+' 只，实际回放 '+a.scanned+' 只。全段不足750日的 '+a.short+' 只中，'+a.shortHits+' 只曾触发信号。</p>'+
+   '<div class="track" id="periods"></div><div class="scroll"><table><thead><tr><th>分组</th><th>有效 / 信号</th><th>均值</th><th>中位数</th><th>正收益占比</th><th>超额均值</th><th>盈亏均值比</th><th>剔除最佳后</th><th>最差单次</th></tr></thead><tbody id="studyRows"></tbody></table></div>'+
+   '<p>按信号次日开盘至第 N 日收盘计算，往返成本 '+fmt(a.costBps/100,'%')+'。按股票、期限及分组独立去重，组间可能重叠。缺行情、交易端除权、开盘涨停、收盘跌停和未到期单列。超额对比沪深300。</p>'+
+   '<p>仅检验可还原的默认量价规则。缺历史行业、财务、风险状态及完整涨停记录，未验证 F、短线事件和自定义参数。当前名单抽样存在幸存者偏差。年份分段属于历史复核，未做独立样本外检验。单笔收益并非组合收益。</p><p id="issues"></p>';
+   const pc=v=>finite(v)?fmt(100*v,'%'):'—';
+   function draw(period){
+     el('periods').innerHTML=Object.keys(a.periods).map(n=>'<button data-n="'+n+'" aria-pressed="'+(n===period)+'">'+n+' 日</button>').join('');
+     el('studyRows').innerHTML=Object.entries(a.periods[period]).map(([name,b])=>'<tr><td>'+esc(models[name]?name+' '+models[name]:name)+'</td><td>'+b.valid+' / '+b.total+'</td><td>'+pc(b.avg)+'</td><td>'+pc(b.median)+'</td><td>'+pc(b.positive)+'</td><td>'+pc(b.excess)+'</td><td>'+fmt(b.payoff)+'</td><td>'+pc(b.trimmed)+'</td><td>'+pc(b.worst)+'</td></tr>').join('');
+     el('issues').textContent='全部组未纳入收益的记录　'+Object.entries(a.periods[period]['全部'].issues).map(([k,n])=>k+' '+n).join(' · ');
+   }
+   el('periods').onclick=e=>{if(e.target.dataset.n)draw(e.target.dataset.n)};
+   draw('20');
+ }catch{root.textContent='新版复核数据暂不可用'}
+}
+study();

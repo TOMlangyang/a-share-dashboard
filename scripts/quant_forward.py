@@ -24,8 +24,8 @@ def freeze(obj,stamp,root,source):
     for(const r of rows){
       const h=evaluate(r),models=Object.keys(h).join('');
       if(!models)continue;
-      const {score,available,grade}=rate(r,h);
-      signals.push({code:r.code,name:r.name,models,score,available,grade,risk:context(r).risk});
+      const {score,available,grade,baseScore,launchScore,tradeScore,stage,review}=rate(r,h);
+      signals.push({code:r.code,name:r.name,models,score,available,grade,baseScore,launchScore,tradeScore,stage,review,ratio:context(r).ratio,risk:context(r).risk});
     }
     console.log(JSON.stringify(signals.sort((a,b)=>b.score-a.score||b.available-a.available||a.code.localeCompare(b.code))));"""
     records=json.loads(subprocess.check_output(['node','-e',js],input=json.dumps(obj['rows'],allow_nan=False).encode()))

@@ -14,6 +14,7 @@ from quant_market import parse_equity, batch_equity, history
 from datetime import date
 from pathlib import Path
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 from quant_market import Market, Skip, LIST, QUOTE, universe, trade_day, now, risk_name
 
@@ -22,69 +23,92 @@ STORE=Path('data/quant/snapshots')
 
 
 def features(bars):
+    """Include every valid history. All offsets below are exclusive at i."""
+    if not bars:
+        raise ValueError('无有效日线')
     dates,h,l,c,v,turn=zip(*bars)
     n=len(bars)
-    if n<750 or any(a>=b for a,b in zip(dates,dates[1:])):
-        raise ValueError('日期或数量异常')
-    if min(l[-250:])<=0 or any(not (lo<=cl<=hi and vol>0 and
-            all(map(math.isfinite,(hi,lo,cl,vol)))) for _,hi,lo,cl,vol,_ in bars):
+    if any(a>=b for a,b in zip(dates,dates[1:])):
+        raise ValueError('日期乱序')
+    if any(not (0<lo<=cl<=hi and vol>0 and all(map(math.isfinite,(hi,lo,cl,vol))))
+           for _,hi,lo,cl,vol,_ in bars):
         raise ValueError('价格或成交量异常')
 
-    # i is exclusive. The comparison windows never include the volume spike.
     def avg(x,i,size=20):
-        return sum(x[i-size:i])/size
+        return sum(x[i-size:i])/size if i>=size else None
 
     def quiet(i):
-        return avg(v,i)/avg(v,i-20,120)
+        # Need 20 recent bars and a disjoint comparison period of at least 20.
+        if i>=40:
+            return avg(v,i)/avg(v,i-20,min(120,i-20))
 
     def multiple(i):
-        return v[i-1]/avg(v,i-1)
+        if i>=21:
+            return v[i-1]/avg(v,i-1)
 
     def stable(i):
-        return (min(l[i-20:i])>=.97*min(l[i-40:i-20])
-                and avg(c,i)>=.97*avg(c,i-10))
+        return i>=40 and min(l[i-20:i])>=min(l[i-40:i-20]) and avg(c,i)>=.97*avg(c,i-10)
 
     def zone(i):
-        top=max(h[i-750:i])
-        low=min(l[i-750:i])
-        if top<=low or min(l[i-250:i])<=0:
-            return None
-        pos=100*(c[i-1]-low)/(top-low)
-        dd=100*(1-c[i-1]/top)
-        age=h[i-750:i][::-1].index(top)
-        rebound=100*(c[i-1]/min(l[i-250:i])-1)
-        if pos<=40.00000001 and dd>=24.99999999 and age>=60 and rebound<=40.00000001:
-            return dict(pos=pos,dd=dd,age=age,reb=rebound)
+        top=max(h[:i])
+        low=min(l[:i])
+        pos=100*(c[i-1]-low)/(top-low) if top>low else None
+        return dict(pos=pos,dd=100*(1-c[i-1]/top),age=h[:i][::-1].index(top),
+                    reb=100*(c[i-1]/min(l[max(0,i-250):i])-1),
+                    rank=100*(sum(a<c[i-1] for a in c[:i])+.5*c[:i].count(c[i-1]))/i)
 
-    z=zone(n)
-    if not z:
-        return None
     price=c[-1]
     breaks=[]
-    for i in range(n,max(749,n-16),-1):
-        line=max(h[i-21:i-1])
-        historical=zone(i)
-        if not historical or c[i-1]<=line or multiple(i)<1.2 or quiet(i-1)>1:
+    second=[]
+    for j in range(n-1,max(19,n-17),-1):
+        line=max(h[j-20:j])
+        mult=multiple(j+1)
+        if mult<1.2 or c[j]<=c[j-1]:
             continue
-        peak=max(h[i-1:])
-        held=(n-i>=3 and min(c[i-1:])>=.98*line and price<=1.03*line
-              and v[-1]<=v[i-1]*.5 and .9*peak<=price<=.97*peak)
-        # Include failures too: the most recent qualifying breakout prevails.
-        breaks.append(dict(**historical,days=n-i,line=line,held=held,
-                           mult=multiple(i),quiet=quiet(i-1)))
-    return dict(**z,price=price,pct=100*(price/c[-2]-1),mult=multiple(n),
-                turn=None if None in turn[-20:] else avg(turn,n),
+        history=zone(j)
+        peak=max(h[j:])
+        held=(n-j>=4 and min(c[j:])>=.98*line and price<=1.03*line
+              and v[-1]<=v[j]*.6 and .9*peak<=price<=.97*peak)
+        if c[j]>line:
+            breaks.append(dict(**history,days=n-1-j,line=line,held=held,mult=mult,quiet=quiet(j)))
+        if (3<=n-1-j<=15 and min(c[j+1:-1])>=max(.90*c[j],.98*line)
+            and c[j]>line and min(c[j+1:-1])<c[j] and max(c[j+1:-1])<=h[j]
+            and avg(v,n-1,n-j-2)<=.60*v[j] and price>h[j] and v[-1]>=1.5*avg(v,n-1,5)):
+            second.append(dict(**history,days=n-1-j,line=line,high=h[j],mult=mult,quiet=quiet(j)))
+    x=research(bars)
+    x.update(quietRef=max(0,min(n-20,120)),second=second)
+    if n>=2:
+        x['before']=zone(n-1)
+    if n>=6:
+        x['before5']=zone(n-5)
+    if n>=61:
+        x['mult60']=v[-1]/avg(v,n-1,60)
+    if n>=21:
+        x['priorSpikes']=[round(multiple(i),5) for i in range(max(21,n-30),n)
+                          if c[i-1]>c[i-2] and c[i-1]>=.5*(h[i-1]+l[i-1])]
+    if n>=60:
+        widths=[max(h[i-20:i])/min(l[i-20:i])-1 for i in (n-40,n-20,n)]
+        x['widths']=[round(w*100,3) for w in widths]
+        x['vcp']=(widths[0]>widths[1]>widths[2] and widths[2]<=.12 and
+                  min(l[-60:-40])<min(l[-40:-20])<min(l[-20:]) and
+                  avg(v,n,5)<=.5*avg(v,n,60) and price>=.95*max(h[-60:]))
+    if h[-1]>l[-1]:
+        x['closePos']=round(100*(price-l[-1])/(h[-1]-l[-1]),4)
+    if n>=20:
+        x['ma20']=avg(c,n)
+    if n>=40:
+        x['freshLow']=min(l[-5:])<min(l[-min(n,65):-5])*.98
+    return dict(**zone(n),price=price,pct=100*(price/c[-2]-1) if n>=2 else None,
+                mult=multiple(n),turn=avg(turn,n) if None not in turn[-20:] else None,
                 q=quiet(n),q1=quiet(n-1),q5=quiet(n-5),
-                previous=max(multiple(i) for i in range(n-10,n)),
-                five=avg(v,n,5)/avg(v,n-5),
-                box=(stable(n) and max(h[-60:])<=1.25*min(l[-60:])
+                previous=max(x.get('priorSpikes',[]),default=0),
+                five=avg(v,n,5)/avg(v,n-5) if n>=25 else None,
+                box=(stable(n) and max(h[-min(n,60):])<=1.25*min(l[-min(n,60):])
                      and avg(c,n)<=1.03*avg(c,n-10)),
-                strong=(stable(n-1) and 1.01*c[-2]<=price<=1.07*c[-2]
-                        and price>avg(c,n) and price*2>=h[-1]+l[-1]-1e-9),
-                rising=(stable(n-5) and 1.02*c[-6]<=price<=1.12*c[-6]
-                        and avg(c,n)>avg(c,n-1)
+                strong=(n>=21 and price>c[-2] and price>avg(c,n)),
+                rising=(n>=25 and 1.02*c[-6]<=price<=1.15*c[-6] and avg(c,n)>avg(c,n-1)
                         and sum(c[j]>c[j-1] and v[j]>=1.2*avg(v,j) for j in range(n-5,n))>=3),
-                research=research(bars),breaks=breaks,closes=list(c[-60:]),volumes=list(v[-60:]))
+                research=x,breaks=breaks,closes=list(c[-60:]),volumes=list(v[-60:]))
 
 
 def emit(k):
@@ -119,8 +143,6 @@ def validate(obj):
 
 def classify_price(source,code,day,local):
     name,bars=source.quote(code,day,local_only=local)
-    if (date.fromisoformat(day)-date.fromisoformat(bars[0][0])).days<1095:
-        raise Skip('上市不足三年')
     f=features(bars)
     return ('候选',dict(code=code,name=name,provider=getattr(source,'providers',{}).get(code,'tencent'),**f)) if f else ('范围外',None)
 
@@ -193,31 +215,42 @@ def collect(source,day,names,previous,deadline,refresh=False):
     # Spread new history requests across both exchanges and rotate failed names.
     seed=now().strftime('%Y%m%d%H%M')
     queue=balance(queue,results,seed)
-    for i in range(0,len(queue),10):
+    def fetch_one(k):
         if time.monotonic()>=deadline:
-            break
-        failed=0
-        batch=queue[i:i+10]
-        if getattr(source,'primary_errors',0)>=2 or 'web.ifzq.gtimg.cn' in source.blocked:
-            try:
-                source.load_closes(batch)
-            except Exception as exc:
-                errors['备用收盘核验 '+breakdown(exc)]+=1
-        for k in batch:
+            return None
+        try:
+            return classify_price(source,k,day,False)
+        except Skip as exc:
+            return str(exc),None
+        except Exception as exc:
+            return '行情待核验',breakdown(exc)
+
+    # Overlap I/O only. Market.fetch keeps a single request throttle for all workers.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        failures=0
+        for i in range(0,len(queue),10):
             if time.monotonic()>=deadline:
                 break
-            try:
-                results[k]=classify_price(source,k,day,False)
-            except Skip as exc:
-                results[k]=(str(exc),None)
-            except Exception as exc:
-                failed+=1
-                miss(k,'行情待核验',breakdown(exc))
-        if i%100==0:
-            print('补历史',i+10,'/',len(queue),'异常',errors.most_common(3))
-        if failed>=8:
-            print('批次错误率偏高，暂停补历史，保留有效进度')
-            break
+            batch=queue[i:i+10]
+            if getattr(source,'primary_errors',0)>=2 or 'web.ifzq.gtimg.cn' in source.blocked:
+                try:
+                    source.load_closes(batch)
+                except Exception as exc:
+                    errors['备用收盘核验 '+breakdown(exc)]+=1
+            failed=0
+            for k,res in zip(batch,pool.map(fetch_one,batch)):
+                if res is None: continue
+                if res[0]=='行情待核验':
+                    failed+=1
+                    miss(k,*res)
+                else:
+                    results[k]=res
+            if i%100==0:
+                print('补历史',i+len(batch),'/',len(queue),'异常',errors.most_common(3))
+            failures=failures+1 if failed>=8 else 0
+            if failures>=2:
+                print('连续批次错误率偏高，暂停补历史，保留有效进度')
+                break
     for k in queue:
         if k not in results:
             miss(k,'行情待核验','尚未获取历史')
@@ -225,9 +258,10 @@ def collect(source,day,names,previous,deadline,refresh=False):
     candidates=[k for k,(status,_) in results.items() if status=='候选']
     print('财报待查',len(candidates))
     fallback=12
-    for i in range(0,len(candidates),40):
-        batch=candidates[i:i+40]
-        reports=batch_equity(source,batch,day)
+    batches=[candidates[i:i+40] for i in range(0,len(candidates),40)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        financials=list(pool.map(lambda b: batch_equity(source,b,day),batches))
+    for batch,reports in zip(batches,financials):
         for k in batch:
             try:
                 if k in reports:
@@ -258,7 +292,7 @@ def collect(source,day,names,previous,deadline,refresh=False):
     print('核验统计',dict(stats),'有效',len(checked),'待查',len(unknown))
     rejected=[k for k,(status,_) in results.items() if status=='归母净资产非正']
     print('分市场有效',Counter(k[0] for k in checked),'行情源',Counter(r.get('provider','tencent') for r in rows))
-    return dict(schema=1,date=day,nonpositive=rejected,updated=now().isoformat(timespec='minutes'),
+    return dict(schema=1,engine=2,date=day,nonpositive=rejected,updated=now().isoformat(timespec='minutes'),
                 stats=stats,rows=rows,unknown=unknown,checked=checked)
 
 
@@ -302,8 +336,14 @@ def scan():
     if quick and '09:15'<=clock.strftime('%H:%M')<'15:01':
         print('盘中部署，保留上次收盘快照')
         return
-    source=Market('.qcache',.75)
-    idx=source.fetch(QUOTE.format('sh000001',5))
+    source=Market('.qcache',.65)
+    for span in (5,8,150):
+        try:
+            idx=source.fetch(QUOTE.format('sh000001',span))
+            if len(history(idx,'sh000001'))<2: raise ValueError('交易日不足')
+            break
+        except (OSError,ValueError,KeyError,TypeError):
+            if span==150: raise
     day=trade_day(idx,clock)
     dates=history(idx,'sh000001')
     source.prev_date=dates[-2][0]
@@ -316,7 +356,7 @@ def scan():
     for path in (dest,preview):
         if path.exists():
             candidate=json.loads(path.read_text())
-            if candidate['date']==day:
+            if candidate['date']==day and candidate.get('engine')==2:
                 previous=candidate
                 break
     # Recheck once after 16:31, even if an intermediate retry was delayed.
@@ -324,7 +364,7 @@ def scan():
                  and not previous.get('rechecked'))
     if (previous and not refresh and not previous['unknown'] and scheduled
             and previous.get('breadth',{}).get('up') is not None
-            and all(r.get('industry') and 'base' in r.get('research',{}) and r.get('finance') and 'excess60' in r.get('research',{})
+            and all(r.get('industry') and 'base' in r.get('research',{}) and r.get('finance') and (r['research'].get('sample',0)<=60 or 'excess60' in r['research'])
                     for r in previous['rows'])):
         print('当日已完成')
         return
@@ -333,7 +373,7 @@ def scan():
     emit('started')
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
-    deadline=time.monotonic()+(45 if quick and warm else 14*60)
+    deadline=time.monotonic()+(180 if quick and warm else 13*60)
     try:
         prices=market_context(source,day)
     except Exception:
@@ -341,8 +381,18 @@ def scan():
     wide=broad(source,day)
     result=collect(source,day,names,previous,deadline,refresh)
     result['roster']=origins
-    enrich(source,result,previous,prices)
-    enrich_lab(source,result,previous,prices,wide)
+    # Use previous verified industry labels and same-period reported figures across days.
+    metadata=previous
+    if not metadata:
+        recent=sorted(STORE.glob('????-??-??.json'),reverse=True)
+        for path in [preview,*recent[:1]]:
+            if path.exists():
+                cached=json.loads(path.read_text())
+                if cached['date']<day and (date.fromisoformat(day)-date.fromisoformat(cached['date'])).days<=7:
+                    metadata=cached
+                    break
+    enrich(source,result,metadata,prices)
+    enrich_lab(source,result,metadata,prices,wide)
     result['rechecked']=bool(refresh or (previous or {}).get('rechecked'))
     check_partial(result)
     try:
@@ -352,7 +402,7 @@ def scan():
             raise
         result['partial']=True
         print('数据仍不完整，仅发布已核验的部分样本')
-    # Save per-security close and exchange bands even where 750 bars are unavailable.
+    # Save per-security close and exchange bands regardless of available history.
     marks_path=STORE/'prices'/(day+'.json')
     existing=load_marks(marks_path,day)
     if not quick:

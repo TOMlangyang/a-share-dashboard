@@ -106,8 +106,8 @@ def warm(source,day,names,seconds):
             tmp.write_bytes(gzip.compress(json.dumps(obj,allow_nan=False).encode(),compresslevel=2))
             tmp.replace(path)
             stats['已补']+=1
-            if len(history(obj,symbol(code)))<749:
-                stats['短历史']+=1
+            if len(history(obj,symbol(code)))<250:
+                stats['不足250日，照常缓存']+=1
             if stats['已补']%100==0:
                 print('累计预存',stats['已补'],'剩余',len(pending)-stats['已补'])
             stats['沪' if code[0]=='6' else '深']+=1
