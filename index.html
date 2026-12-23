@@ -200,7 +200,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
     
     <button class="nav-item active" onclick="document.getElementById('overview').scrollIntoView()"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>市场总览</span></button>
     <button class="nav-item" onclick="document.getElementById('panorama').scrollIntoView()"><svg viewBox="0 0 24 24"><path d="M4 3h16v18H4zM8 8h8M8 12h8M8 16h5"/></svg><span>全景复盘</span></button>
-    <button class="nav-item" title="量化选股" onclick="location.href='data/quant/index.html'"><svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg><span>量化选股</span></button>
+    <button class="nav-item" title="量化选股" onclick="location.href='data/quant/'"><svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg><span>量化选股</span></button>
     <button class="nav-item" onclick="jump('up')"><svg viewBox="0 0 24 24"><path d="m4 17 6-6 4 4 6-9"/><path d="M14 6h6v6"/></svg><span>涨停梯队</span></button>
     <button class="nav-item" onclick="jump('down')"><svg viewBox="0 0 24 24"><path d="m4 7 6 6 4-4 6 9"/><path d="M14 18h6v-6"/></svg><span>跌停风险</span></button>
     <button class="nav-item" onclick="jump('broken')"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20"/><path d="m5 5 14 14"/></svg><span>炸板观察</span></button>
@@ -209,7 +209,7 @@ table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}the
     <div class="side-bottom"><div class="scope-note"><strong><span class="dot"></span>仅沪深主板普通A股</strong></div></div>
   </aside>
   <main>
-    <header class="topbar" id="overview"><div><h1 class="main-title">沪深主板涨跌停</h1></div><div class="top-controls"><a class="btn main" style="text-decoration:none" href="data/quant/index.html">量化选股 ↗</a><input type="date" id="historyDate" aria-label="查询已归档日期" title="按年月日查询历史数据"><button class="btn" id="historyLookup">查找历史</button><button class="btn" id="exportBtn">⇩ 导出表格</button><button class="btn main" id="refreshBtn">↻ 刷新数据</button></div></header>
+    <header class="topbar" id="overview"><div><h1 class="main-title">沪深主板涨跌停</h1></div><div class="top-controls"><a class="btn main" style="text-decoration:none" href="data/quant/">量化选股 ↗</a><input type="date" id="historyDate" aria-label="查询已归档日期" title="按年月日查询历史数据"><button class="btn" id="historyLookup">查找历史</button><button class="btn" id="exportBtn">⇩ 导出表格</button><button class="btn main" id="refreshBtn">↻ 刷新数据</button></div></header>
     <div id="notice" class="notice demo"><span>◉</span><span id="noticeText">正在读取数据……</span><span id="dataTime" class="meta-right"></span></div>
     <section class="kpis">
       <div class="kpi"><div class="head">收盘涨停<b style="color:var(--red)">↗</b></div><div class="value red" id="upCount">—</div></div>

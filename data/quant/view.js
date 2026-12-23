@@ -213,7 +213,7 @@ async function load(requested){
  el('dates').disabled=true;el('change').disabled=true;
  el('breadth').hidden=true;current=prior=null;events={};el('drawer').close();
  el('status').textContent='加载中…';el('coverage').textContent='';
- el('change').value='';el('message').textContent='正在读取快照…';recompute();
+ el('change').value='';el('message').textContent='量化模型数据接入...';recompute();
  try{
    const [archive,preview]=await Promise.all([
      get('snapshots/index.json').catch(()=>[]),
