@@ -8,9 +8,15 @@ import math
 from quant_market import QUOTE,history,parse_quote,symbol
 from quant_signals import technical,pct,clean
 from quant_risk import reports,load_reports
+from quant_archive import verified_up,load_marks
 
 
-def events(calendar,root=Path('data/history')):
+def events(calendar,root=Path('data/history'),supplements=Path('data/quant/limits'),
+           prices=Path('data/quant/snapshots/prices')):
+    try:
+        clues=json.loads((supplements/'leads.json').read_text())['days']
+    except (OSError,KeyError,TypeError,ValueError):
+        clues={}
     days=[]
     for day in calendar:
         try:
@@ -27,21 +33,45 @@ def events(calendar,root=Path('data/history')):
             days.append(row)
         except (OSError,ValueError,KeyError,TypeError):
             days.append({})
+        row=days[-1]
+        if 'up' not in row:
+            pool=verified_up(day,supplements/(day+'.json'))
+            if pool:
+                row['up']=pool
+        if 'up' not in row or 'down' not in row:
+            marks=load_marks(prices/(day+'.json'),day)
+            if marks:
+                row['marks']=marks
+            if day in clues:
+                row['leads']={k:set(v) for k,v in clues[day].items()}
     return days
 
 
 def board_signal(code,days,calendar,bars):
     dates,h,l,c,v,_=zip(*bars)
     index={dt:i for i,dt in enumerate(dates)}
-    ups=[j for j,a in enumerate(days) if code in a.get('up',{})]
-    downs=[j for j,a in enumerate(days) if code in a.get('down',{})]
+    def event(a,key):
+        if key in a:
+            return code in a[key]
+        m=a.get('marks',{}).get(code)
+        if m and key in ('up','down'):
+            return m[2]==m[3 if key=='up' else 4]
+        return None
+    up=[event(a,'up') for a in days]
+    down=[event(a,'down') for a in days]
+    ups=[j for j,hit in enumerate(up) if hit]
+    downs=[j for j,hit in enumerate(down) if hit]
+    leads=[j for j,a in enumerate(days) if up[j] is None and code in a.get('leads',{}).get('up',())]
     broken=[j for j,a in enumerate(days) if code in a.get('broken',{})]
     q=dict(lastUp=min(ups,default=None),lastDown=min(downs,default=None),
-           chain=max((days[j]['up'][code].get('streak',1) for j in ups),default=None),
-           observed=sum('up' in a for a in days),upCount=len(ups))
+           chain=max((days[j]['up'][code].get('streak',1) for j in ups if 'up' in days[j]),default=None),
+           observed=sum(x is not None for x in up),upCount=len(ups),pendingUp=len(leads),
+           pendingDown=sum(down[j] is None and code in a.get('leads',{}).get('down',()) for j,a in enumerate(days)))
     for n in (20,30,60,120,250):
         for key,idx in [('up',ups),('down',downs),('broken',broken)]:
-            if len(days)>=n and all(key in a for a in days[:n]):
+            complete=(None not in up[:n] if key=='up' else None not in down[:n] if key=='down'
+                      else all(key in a for a in days[:n]))
+            if len(days)>=n and complete:
                 q[key+str(n)]=sum(j<n for j in idx)
     q['repeat']=any(b-a>=5 for a in ups for b in ups if b<60)
     if ups:
@@ -58,7 +88,8 @@ def board_signal(code,days,calendar,bars):
                     v[i]>=2*fmean(v[i-20:i]) and 5<=pull<=15 and .3<=ratio<=.5
                     and min(c[i:])>=.98*min(l[i-20:i]) and not any(j<k<=j+60 for k in ups))
                 if valid:
-                    q['j']='已确认' if len(days)>j+60 and all('up' in a for a in days[j+1:j+61]) else '前60日待核验'
+                    q['priorVerified']=sum(x is not None for x in up[j+1:j+61])
+                    q['j']='已确认' if q['priorVerified']==60 and None not in up[:j] else '前60日待核验'
     if downs and 1<=downs[0]<=10:
         i=index.get(calendar[downs[0]])
         if i and c[-1]>=c[i-1] and min(l[i:])>=.97*l[i] and c[-1]>c[-2]:

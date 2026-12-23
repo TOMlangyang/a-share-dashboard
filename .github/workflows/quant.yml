@@ -34,6 +34,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/quant_test.py
+      - run: python scripts/test_quant_research.py
       - uses: actions/cache/restore@v4
         with:
           path: .qcache

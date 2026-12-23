@@ -7,6 +7,8 @@ import sys
 import hashlib
 import time
 from quant_context import broad,enrich_lab
+from quant_archive import capture,load_marks
+from quant_roster import current
 from quant_info import research, enrich, market_context
 from quant_market import parse_equity, batch_equity, history
 from datetime import date
@@ -281,7 +283,7 @@ def check_partial(obj):
 
 
 def changed(previous,result):
-    for key in ('stats','partial','rechecked','breadth'):
+    for key in ('stats','partial','rechecked','breadth','roster'):
         if previous.get(key)!=result.get(key):
             return True
     for key in ('nonpositive','checked'):
@@ -297,6 +299,9 @@ def scan():
     clock=now()
     scheduled=os.getenv('GITHUB_EVENT_NAME')=='schedule'
     quick=os.getenv('QUANT_BOOTSTRAP')=='yes'
+    if quick and '09:15'<=clock.strftime('%H:%M')<'15:01':
+        print('盘中部署，保留上次收盘快照')
+        return
     source=Market('.qcache',.75)
     idx=source.fetch(QUOTE.format('sh000001',5))
     day=trade_day(idx,clock)
@@ -324,7 +329,7 @@ def scan():
         print('当日已完成')
         return
     source.refresh=refresh
-    names=universe(source.fetch(LIST))
+    names,origins=current(source,clock)
     emit('started')
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
@@ -335,6 +340,7 @@ def scan():
         prices=None  # retry after the scan
     wide=broad(source,day)
     result=collect(source,day,names,previous,deadline,refresh)
+    result['roster']=origins
     enrich(source,result,previous,prices)
     enrich_lab(source,result,previous,prices,wide)
     result['rechecked']=bool(refresh or (previous or {}).get('rechecked'))
@@ -346,7 +352,25 @@ def scan():
             raise
         result['partial']=True
         print('数据仍不完整，仅发布已核验的部分样本')
-    if previous and not refresh and not changed(previous,result):
+    # Save per-security close and exchange bands even where 750 bars are unavailable.
+    marks_path=STORE/'prices'/(day+'.json')
+    existing=load_marks(marks_path,day)
+    if not quick:
+        missing=[k for k,name in names.items() if not risk_name(name,k) and
+                 (refresh or k not in existing) and ('sh' if k.startswith('6') else 'sz')+k not in source.closes]
+        for i in range(0,len(missing),50):
+            try:
+                source.load_closes(missing[i:i+50])
+            except Exception as e:
+                print('涨跌停价待补',breakdown(e))
+                break
+    obs=capture(source,names,day)
+    marks=obs['marks']
+    new_mark=any(existing.get(k)!=v for k,v in marks.items())
+    if marks:
+        obs['sessions']=sorted(wide or prices or {})[-125:]
+        save(OUT/'marks.json',obs)
+    if previous and not refresh and not new_mark and not changed(previous,result):
         print('没有新增核验结果')
         return
     save(OUT/'day.json',result)
@@ -386,5 +410,26 @@ def publish():
     save(STORE/'index.json',dates[:60])
 
 
+def publish_marks():
+    path=OUT/'marks.json'
+    if path.exists():
+        day=json.loads((OUT/'day.json').read_text())['date']
+        dest=STORE/'prices'/(day+'.json')
+        marks=load_marks(path,day)
+        if marks:
+            save(dest,dict(date=day,marks={**load_marks(dest,day),**marks}))
+
+
 if __name__=='__main__':
-    publish() if '--publish' in sys.argv else scan()
+    if '--publish' in sys.argv:
+        publish()
+        publish_marks()
+        from quant_forward import freeze,track
+        obj=json.loads((OUT/'day.json').read_text())
+        freeze(obj,now(),STORE,os.getenv('GITHUB_RUN_ID','local'))
+        if (OUT/'marks.json').exists():
+            calendar=json.loads((OUT/'marks.json').read_text()).get('sessions',[])
+            if calendar and calendar[-1]==obj['date']:
+                track(STORE,calendar)
+    else:
+        scan()

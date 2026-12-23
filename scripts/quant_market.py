@@ -126,12 +126,10 @@ def decode_factors(raw,sym):
     return json.JSONDecoder().raw_decode(text[len(prefix):].lstrip())[0]
 
 
-def alternate_history(sym,day,qt,daily,adjustment):
+def adjusted_rows(day,daily,adjustment):
     factors=adjustment['data']
-    if (not factors or int(adjustment['total'])!=len(factors)
-            or not daily or daily[-1]['day']!=day or qt[2]!=sym[2:]
-            or qt[30][:8]!=day.replace('-','') or qt[30][8:14]<'150000'):
-        raise ValueError('备用日线日期、代码或复权资料异常')
+    if not factors or int(adjustment['total'])!=len(factors) or not daily or daily[-1]['day']!=day:
+        raise ValueError('日线缺失或因子数量异常')
     series=[(date.fromisoformat(x['d']).isoformat(),float(x['f'])) for x in factors]
     if (series[0][0]>day or series[0][1]!=1 or any(not math.isfinite(f) or f<=0 for d,f in series)
             or any(a[0]<=b[0] for a,b in zip(series,series[1:]))):
@@ -147,6 +145,16 @@ def alternate_history(sym,day,qt,daily,adjustment):
         if not math.isfinite(vol) or vol<0 or (vol and not 0<l<=min(o,c)<=max(o,c)<=h):
             raise ValueError('备用量价异常')
         bars.append([dt,o,c,h,l,vol])
+    return bars
+
+
+def alternate_history(sym,day,qt,daily,adjustment):
+    factors=adjustment['data']
+    if (not factors or int(adjustment['total'])!=len(factors)
+            or not daily or daily[-1]['day']!=day or qt[2]!=sym[2:]
+            or qt[30][:8]!=day.replace('-','') or qt[30][8:14]<'150000'):
+        raise ValueError('备用日线日期、代码或复权资料异常')
+    bars=adjusted_rows(day,daily,adjustment)
     if len(bars)<750:
         raise ValueError('备用历史不足，不据此判断上市时间')
     if (any(abs(bars[-1][i]-float(qt[j]))>.001 for i,j in ((2,3),(3,33),(4,34)))
