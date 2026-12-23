@@ -15,7 +15,14 @@ PERIODS=(5,10,20,60,120)
 def freeze(obj,stamp,root,source):
     dest=root/'observations'/(obj['date']+'.json')
     if dest.exists():
-        return
+        old=json.loads(dest.read_text())
+        if not old.get('partial') or obj.get('partial'):
+            return
+        # Preserve the first preview as evidence. Only the first formal result is frozen.
+        preview=root/'previews'/dest.name
+        preview.parent.mkdir(exist_ok=True,parents=True)
+        if not preview.exists():
+            preview.write_bytes(dest.read_bytes())
     if stamp.date().isoformat()==obj['date'] and stamp.strftime('%H:%M')<'16:31':
         return
     js="""const {evaluate,rate,context}=require('./data/quant/model.js');

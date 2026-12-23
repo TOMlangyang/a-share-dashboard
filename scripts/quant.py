@@ -182,7 +182,7 @@ def collect(source,day,names,previous,deadline,refresh=False):
 
     def miss(k,stage,why):
         errors[stage+' '+why]+=1
-        results[k]=(stage,dict(code=k,name=names[k],stage=stage))
+        results[k]=(stage,dict(code=k,name=names[k],stage=stage,reason=why if why=='尚未获取历史' else why.split()[0]))
 
     for k,name in names.items():
         if risk_name(name,k):
@@ -225,16 +225,16 @@ def collect(source,day,names,previous,deadline,refresh=False):
         except Exception as exc:
             return '行情待核验',breakdown(exc)
 
-    # Overlap I/O only. Market.fetch keeps a single request throttle for all workers.
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    # Overlap I/O only. Market.fetch keeps per-provider request limits across workers.
+    with ThreadPoolExecutor(max_workers=6) as pool:
         failures=0
         for i in range(0,len(queue),10):
             if time.monotonic()>=deadline:
                 break
             batch=queue[i:i+10]
-            if getattr(source,'primary_errors',0)>=2 or 'web.ifzq.gtimg.cn' in source.blocked:
+            if i%40==0 and hasattr(source,"load_closes"):
                 try:
-                    source.load_closes(batch)
+                    source.load_closes(queue[i:i+40])
                 except Exception as exc:
                     errors['备用收盘核验 '+breakdown(exc)]+=1
             failed=0
@@ -248,7 +248,7 @@ def collect(source,day,names,previous,deadline,refresh=False):
             if i%100==0:
                 print('补历史',i+len(batch),'/',len(queue),'异常',errors.most_common(3))
             failures=failures+1 if failed>=8 else 0
-            if failures>=2:
+            if failures>=3 and (source.blocked or failures>=6):
                 print('连续批次错误率偏高，暂停补历史，保留有效进度')
                 break
     for k in queue:
@@ -373,7 +373,7 @@ def scan():
     emit('started')
     # A cold cache needs enough time to bootstrap a meaningful batch.
     warm=sum(1 for _ in (source.root/'quotes').glob('*.json.gz'))>=150
-    deadline=time.monotonic()+(180 if quick and warm else 13*60)
+    deadline=time.monotonic()+((330 if previous and previous.get("unknown") else 180) if quick and warm else 13*60)
     try:
         prices=market_context(source,day)
     except Exception:
@@ -420,6 +420,8 @@ def scan():
     if marks:
         obs['sessions']=sorted(wide or prices or {})[-125:]
         save(OUT/'marks.json',obs)
+    if previous and len(result['checked'])<len(previous['checked']):
+        raise ValueError('同日核验范围缩小，保留原快照')
     if previous and not refresh and not new_mark and not changed(previous,result):
         print('没有新增核验结果')
         return

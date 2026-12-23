@@ -165,7 +165,7 @@ class Market:
         self.root = Path(root)
         self.gap = gap
         self.lock = threading.Lock()
-        self.next = 0
+        self.next = {}
         self.blocked = set()
         self.closes = {}
         self.prev_date = None
@@ -178,8 +178,8 @@ class Market:
             with self.lock:
                 if host in self.blocked:
                     raise RuntimeError('服务限流，已停止后续网络请求')
-                time.sleep(max(0,self.next-time.monotonic()))
-                self.next=time.monotonic()+self.gap
+                time.sleep(max(0,self.next.get(host,0)-time.monotonic()))
+                self.next[host]=time.monotonic()+self.gap
             try:
                 req=Request(url,headers={'User-Agent':'Mozilla/5.0'})
                 with urlopen(req,timeout=15) as f:
@@ -205,22 +205,37 @@ class Market:
 
     def download(self,code,day,old):
         sym=symbol(code)
-        if self.primary_errors<2 and 'web.ifzq.gtimg.cn' not in self.blocked:
+        if (self.primary_errors<2 or time.monotonic()>=getattr(self,"retry_after",0)) and 'web.ifzq.gtimg.cn' not in self.blocked:
             try:
                 merged=None
                 if old and old.get('provider')!='sina':
                     tail=self.fetch(QUOTE.format(sym,30))
                     merged=merge_quotes(old,tail,sym)
                 obj=merged or self.fetch(QUOTE.format(sym,800))
+                parse_quote(obj,sym,day)
                 self.primary_errors=0
                 return obj
-            except (OSError,RuntimeError) as exc:
+            except (OSError,RuntimeError,KeyError,TypeError,IndexError,ValueError) as exc:
                 self.primary_errors+=1
+                self.retry_after=time.monotonic()+90
                 print('主日线服务异常',type(exc).__name__,getattr(exc,'code',''))
         if sym not in self.closes:
             self.load_closes([code])
-        return alternate_history(sym,day,self.closes[sym],self.fetch(SINA_DAILY.format(sym)),
-                                 self.fetch(SINA_FACTORS.format(sym)))
+        qt=self.closes[sym]
+        if qt[30][:8]!=day.replace('-','') or qt[30][8:14]<'150000':
+            raise ValueError('收盘未同步或停牌')
+        daily=self.fetch(SINA_DAILY.format(sym))
+        if not daily or daily[-1]['day'] not in (day,self.prev_date):
+            raise ValueError('历史日线未同步')
+        factors=self.fetch(SINA_FACTORS.format(sym))
+        if daily[-1]['day']==self.prev_date:
+            # A lagging feed may only be bridged by one verified, ex-rights-free session.
+            cached={'provider':'sina','data':{sym:{'qfqday':adjusted_rows(self.prev_date,daily,factors)}}}
+            merged=append_close(cached,sym,qt,self.prev_date,day)
+            if not merged:
+                raise ValueError('备用历史与昨收不一致')
+            return merged
+        return alternate_history(sym,day,qt,daily,factors)
 
     def quote(self,code,day,local_only=False):
         sym=('sh' if code.startswith('6') else 'sz')+code
@@ -245,6 +260,7 @@ class Market:
         self.providers[code]=obj.get('provider','tencent')
         # Cache short histories too, so new listings need not be downloaded daily.
         result=parse_quote(obj,sym,day)
+        self.closes[sym]=obj["data"][sym]["qt"][sym]
         p.parent.mkdir(exist_ok=True,parents=True)
         tmp=p.with_suffix('.tmp')
         tmp.write_bytes(gzip.compress(json.dumps(obj).encode(),compresslevel=2))
