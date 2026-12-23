@@ -28,7 +28,7 @@ python -m http.server 8000
 
 ## 2. 发布到固定网址（GitHub Pages）
 
-1. 登录 GitHub，创建一个公开仓库，例如 `a-share-dashboard`。公开仓库中的行情数据也将是公开的。
+1. 登录 GitHub，创建一个公开仓库，例如 `stock`。公开仓库中的行情数据也将是公开的。
 2. 把本项目**所有文件、隐藏的 `.github` 文件夹**一并上传到仓库根目录。可在 GitHub 仓库 `Add file → Upload files`，或使用 Git 命令：
 
    ```powershell
@@ -36,7 +36,7 @@ python -m http.server 8000
    git add .
    git commit -m "初始化涨跌停网页看板"
    git branch -M main
-   git remote add origin https://github.com/你的用户名/a-share-dashboard.git
+   git remote add origin https://github.com/你的用户名/stock.git
    git push -u origin main
    ```
 
@@ -44,7 +44,8 @@ python -m http.server 8000
 4. 打开 **Actions → 每日收盘数据与看板部署 → Run workflow** 手动执行首次部署。即使行情接口暂不可用，也会先部署网页；在尚无真实快照时网页会醒目标注 **演示数据**，绝不会冒充真实交易数据。建议在交易日16:00后首次执行抓取。首次执行如遇权限问题，再检查 Settings → Actions → General 的工作流权限。
 5. 部署成功后，你自己的固定地址通常是：
 
-   `https://你的GitHub用户名.github.io/a-share-dashboard/`
+   `https://tomlangyang.github.io/stock/`
+   量化选股入口为 `https://tomlangyang.github.io/stock/data/quant/`。
 
    实际地址以 GitHub Pages 页面提供的 URL 为准。这里的地址**不是已经创建的网站**。
 
