@@ -7,7 +7,7 @@ const captions=['深度回撤后低点企稳','低量与均线收敛','波幅收
 let pool='';
 const params={...defaults}, storage='mainboard.quant.v2';
 let current=null,prior=null,matched=[],visible=[],tab='',order='group',direction=-1,page=1,seq=0,events={};
-const columns={code:'股票 / 代码',cycle:'走势阶段',review:'复核状态',score:'研究分',shape:'形态',pool:'分组',ratio:'近端 R',ratio2:'第二目标 R',rs20:'强度分位',rsDelta:'分位变化',rotation:'行业分',baseScore:'底部',launchScore:'启动',tradeScore:'交易',sample:'有效日线',sectorScore:'板块强度',sector:'行业 / 概念',risk:'财务风险',trend:'趋势',change:'变化',price:'收盘价',pct:'涨跌 %',pos:'位置 %',dd:'回撤 %',age:'距前高 / 日',mult:'放量倍数',q:'缩量比',todayTurn:'今日换手 %',turn:'20日均换手 %',preTurn:'启动前换手 %',turnMult:'换手放大倍数',loudRun:'连续放量日',dryDays:'低量天数',room:'距压力 %',distance:'距支撑 %',event:'同日看板'};
+const columns={code:'股票 / 代码',sector:'行业 / 概念',score:'研究分',cycle:'走势阶段',review:'复核状态',shape:'形态',pool:'分组',ratio:'近端 R',ratio2:'第二目标 R',rs20:'强度分位',rsDelta:'分位变化',rotation:'行业分',baseScore:'底部',launchScore:'启动',tradeScore:'交易',sample:'有效日线',sectorScore:'板块强度',risk:'财务风险',trend:'趋势',change:'变化',price:'收盘价',pct:'涨跌 %',pos:'位置 %',dd:'回撤 %',age:'距前高 / 日',mult:'放量倍数',q:'缩量比',todayTurn:'今日换手 %',turn:'20日均换手 %',preTurn:'启动前换手 %',turnMult:'换手放大倍数',loudRun:'连续放量日',dryDays:'低量天数',room:'距压力 %',distance:'距支撑 %',event:'同日看板'};
 const textCols=['cycle','pool','stage','review','sample','risk','loudRun','code','change','shape','sector','trend','dryDays','event','age'];
 const pageSize=20;
 try{
@@ -43,6 +43,20 @@ function classify(snap){
    return [r.code,{...r,...ctx,...rating,themes,sector,shape,hits,signal,core,eventOnly,date:snap.date}];
  }));
 }
+const poolOrder=['交易候选','反转启动','回踩确认','资金异动','低位潜伏','短线事件'];
+function compareRows(a,b){
+ const grouped=order==='group';
+ if(grouped){
+   const rank=r=>{const i=poolOrder.indexOf(r.pool);return i<0?poolOrder.length:i};
+   const diff=rank(a)-rank(b);
+   if(diff)return diff;
+ }
+ const key=grouped?'score':order, x=a[key], y=b[key];
+ const missing=v=>v==null||v===''||Number.isNaN(v);
+ if(missing(x)!==missing(y))return missing(x)?1:-1;
+ const diff=missing(x)?0:(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'zh-CN'));
+ return (grouped?-1:direction)*diff||(key==='score'?(b.available??0)-(a.available??0):0)||a.code.localeCompare(b.code);
+}
 function recompute(){
  const last=classify(prior),today=classify(current);
  const before=new Set(prior?.checked),now=new Set(current?.checked);
@@ -64,14 +78,14 @@ function recompute(){
  el('all').textContent='核心 '+(current?core.length:'—');
  el('multi').textContent='多模型 '+(current?core.filter(x=>x.signal.replace(/[K-N]/g,'').length>1).length:'—');
  const lost=[...last.values()].filter(r=>r.core&&now.has(r.code)&&!today.get(r.code)?.core);
- const phases=['交易候选','反转启动','回踩确认','资金异动','低位潜伏','移出'];
+ const phases=[...poolOrder.slice(0,5),'移出'];
  const eligible=core.filter(r=>r.pool==='交易候选').length;
  el('decision').hidden=!current;
  if(current){
    const title=current.partial?'仅供观察 · 仍在补齐行情':eligible?'交易候选 '+eligible+' 只 · 待逐一复核':'今日暂无满足全部条件的交易候选';
    const mode=current.lab.regime;
    const hint=({强势:'关注突破后的承接',修复:'跟踪率先转强的行业',震荡:'优先观察回踩与收复',偏弱:'只复核相对强势且守住平台的信号',极弱:'暂停新增交易候选'})[mode]||'市场数据待核验';
-   el('decision').innerHTML='<strong>'+title+'</strong><p>'+esc(mode)+' · '+hint+'</p><small>已核验范围内有 '+core.length+' 只触发形态。默认按组和代码排列。研究分未证明能预测收益，可点表头排序。</small>';
+   el('decision').innerHTML='<strong>'+title+'</strong><p>'+esc(mode)+' · '+hint+'</p><small>已核验范围内有 '+core.length+' 只触发形态。研究分衡量条件匹配程度，高分不保证入选交易候选。</small>';
  }
 
  el('pools').innerHTML=phases.map(k=>'<button data-pool="'+k+'" aria-pressed="'+(k===pool)+'" '+(k==='移出'&&!prior?'disabled':'')+'>'+k+' · '+(!current||k==='移出'&&!prior?'—':(k==='移出'?lost:core.filter(r=>r.pool===k)).length)+'</button>').join('');
@@ -98,24 +112,20 @@ function filter(){
    (!mode||mode===r.change) && query.every(q=>[r.name,r.code,r.sector,r.shape,r.trend,r.cycle,r.pool,r.risk,r.financeTags,r.alerts].some(s=>String(s??'').toUpperCase().includes(q))));
  el('all').setAttribute('aria-pressed',String(!tab&&scope==='core'&&!pool));
  el('multi').setAttribute('aria-pressed',String(tab==='multi'));
- visible.sort((a,b)=>{
-   if(order==='group'){
-     const priority=['交易候选','反转启动','回踩确认','资金异动','低位潜伏','短线事件'];
-     const pos=r=>r.pool?priority.indexOf(r.pool):priority.length;
-     return pos(a)-pos(b)||a.code.localeCompare(b.code);
-   }
-   const x=a[order],y=b[order];
-   if(x==null||y==null)return Number(x==null)-Number(y==null);
-   const diff=direction*(typeof x==='number'?x-y:x.localeCompare(y,'zh-CN'));
-   return diff||(order==='score'?b.available-a.available:0)||a.code.localeCompare(b.code);
- });
+ visible.sort(compareRows);
+ const picker=el('sortMode');
+ const custom=order!=='group'&&order!=='score';
+ const active=picker.querySelector('[value="column"]');
+ active.hidden=!custom;
+ if(custom)active.textContent=columns[order]+(direction===1?' ↑':' ↓');
+ picker.value=custom?'column':order==='group'?'group':direction===1?'asc':'desc';
  page=1;
  render();
 }
 function render(){
  const scope=el('screen').value;
  const total=Math.max(1,Math.ceil(visible.length/pageSize));
- el('headers').innerHTML=Object.entries(columns).map(([k,title])=>'<th><button data-sort="'+k+'">'+title+(k===order?(direction===1?' ↑':' ↓'):'')+'</button></th>').join('');
+ el('headers').innerHTML=Object.entries(columns).map(([k,title])=>'<th'+(k===order?' aria-sort="'+(direction===1?'ascending':'descending')+'"':'')+'><button data-sort="'+k+'">'+title+(k===order?(direction===1?' ↑':' ↓'):'')+'</button></th>').join('');
  el('list').innerHTML=visible.slice((page-1)*pageSize,page*pageSize).map((r,i)=>{
    const cells=Object.keys(columns).map(k=>{
      let val=textCols.includes(k)?esc(r[k]??'—'):fmt(r[k]);
@@ -158,7 +168,13 @@ el('cards').onclick=el('events').onclick=e=>{
  if(k)choose(tab===k?'':k,'',k>='K'?'events':'core');
 };
 el('multi').onclick=()=>choose('multi');
-el('all').onclick=()=>{order='group';choose()};
+el('all').onclick=()=>{order='group';direction=-1;choose()};
+el('sortMode').onchange=e=>{
+ const mode=e.target.value;
+ order=mode==='group'?'group':'score';
+ direction=mode==='asc'?1:-1;
+ filter();
+};
 el('screen').onchange=()=>choose('','',el('screen').value);
 el('change').onchange=()=>{pool='';recompute()};
 el('search').oninput=filter;

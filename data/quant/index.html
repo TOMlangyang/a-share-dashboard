@@ -47,7 +47,12 @@ svg{display:block;width:100%;margin:10px 0 16px}
 @media(max-width:850px){.cards,#ranges{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{gap:9px}.cards button{padding:12px}.cards strong{font-size:26px}.cards b{font-size:14px}.cards em{padding:4px 8px;font-size:13px}.cards small{font-size:11px}.bar{padding:12px;gap:7px}.bar input{flex:1 0 145px;width:100%}main{padding:15px 12px 28px}header{margin-top:14px}.tools{gap:6px}input,button,select,a{padding:7px 10px}td,th{padding:10px}.brand{font-size:14px}dialog{padding:18px}}
 #status.partial{font-weight:600;color:#91471a;background:#fff3de;border-radius:10px;padding:7px 10px;margin:6px 0}
 #search{width:218px}
-th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
+#headers th:is(:nth-child(2),:nth-child(4),:nth-child(5)),#list td:is(:nth-child(2),:nth-child(4),:nth-child(5)){text-align:left}
+#scoreHelp{padding:9px 16px;border-bottom:1px solid var(--line);font-size:13px}
+#scoreHelp summary{color:var(--blue);font-weight:500}
+#scoreHelp p{margin:6px 0}
+#sortMode{color:var(--blue);max-width:100%}
+@media(max-width:600px){#scoreHelp{padding:8px 12px}#sortMode{font-size:13px}#headers button{font-size:12px}}
 .score{color:#304f77;font-size:19px}.grade{margin-left:5px;font-size:12px;color:#455f80}
 .sector{width:165px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 .sector small,.tags small,.scaled{display:block;font-size:12px}.tags{overflow-wrap:anywhere}
@@ -112,7 +117,14 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
 <section class="panel">
 <div class="bar"><button id="all" aria-pressed="true">核心</button><select id="screen" aria-label="筛选范围"><option value="core">核心信号</option><option value="events">短线事件</option><option value="watch">下行观察</option><option value="data">全部已通过标的</option><option value="ready">交易候选</option></select><button id="multi">多模型</button>
 <select id="change" aria-label="信号变化"><option value="">全部变化</option><option>新增</option><option>延续</option><option>转组</option><option>移出</option></select>
+<select id="sortMode" aria-label="结果排序"><option value="group">分组 · 组内研究分 ↓</option><option value="desc">跨组 · 研究分 ↓</option><option value="asc">跨组 · 研究分 ↑</option><option value="column" hidden disabled>按列排序</option></select>
 <span id="count" class="sub"></span><input id="search" type="search" placeholder="名称、代码、行业、概念或趋势" aria-label="名称、代码、行业、概念或趋势"></div>
+<details id="scoreHelp"><summary>研究分怎么算？排序怎么看？</summary>
+<p>研究分衡量个股与模型条件的匹配程度，满分 100 分。点击股票可查看分项得分、扣分和未入选原因。交易候选还须单独通过趋势确认、盈亏比和风险检查。</p>
+<p>趋势结构、相对强度、近端盈亏各 15 分，量价持续性 12 分，价格位置、行业轮动、市场适配各 10 分，启动前缩量 8 分，经营改善 5 分。</p>
+<p>缺失指标不补分。平台失守扣 18 分、放量分歧扣 10 分、加速上涨扣 6 分，只取最高一项。研究分不代表上涨概率或预期收益。</p>
+<p>默认按股票池分组，组内按研究分降序。点击研究分表头可跨组排序。同分时资料更完整的在前，再按代码升序。无分数的排在末尾。点击“核心”恢复默认。</p>
+</details>
 <div class="scroll"><table><thead><tr id="headers"></tr></thead><tbody id="list"></tbody></table></div>
 <div id="message">加载中…</div>
 <footer><span id="summary"></span><div class="tools"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></footer>
@@ -135,5 +147,5 @@ th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){text-align:left}
 </div>
 </main>
 <dialog id="drawer"><div class="title"><h2 id="name"></h2><button id="close" aria-label="关闭">关闭 ×</button></div><div id="detail"></div></dialog>
-<script src="model.js?v=31"></script><script src="view.js?v=32"></script>
+<script src="model.js?v=31"></script><script src="view.js?v=33"></script>
 </body></html>
